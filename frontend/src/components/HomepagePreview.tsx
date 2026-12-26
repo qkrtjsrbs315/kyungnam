@@ -84,6 +84,7 @@ function PreviewDialog({ changes, draft, pages, note, onClose, onSave }: {
   const missing = view === "before" && /\/0$/.test(current.path);
 
   return <dialog ref={dialog} aria-label="홈페이지 미리보기" onCancel={e => { e.preventDefault(); onClose(); }}
+    onKeyDown={e => e.stopPropagation() /* Esc 가 뒤에 있는 편집 창까지 닫지 않게 한다. */}
     className="m-auto h-[96dvh] max-h-none w-[98vw] max-w-none rounded-2xl p-3 backdrop:bg-black/50 md:p-4">
     <div className="flex h-full flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -124,7 +125,7 @@ export default function ReviewChanges({ changes, draft, pages, note, onReset, on
     <div className="flex flex-wrap items-center gap-2">
       <p role="status" className={`mr-auto text-sm font-bold ${changes.length ? "text-amber-700" : "text-gray-500"}`}>{changes.length ? `저장하지 않은 변경사항 ${changes.length}개` : "변경사항 없음"}</p>
       {changes.length > 0 && <button type="button" className={button} onClick={() => { if (confirm("저장하지 않은 변경사항을 모두 되돌릴까요?")) onReset(); }}>되돌리기</button>}
-      {pages.length > 0 && <button type="button" className={button} onClick={() => setOpen(true)}>홈페이지 미리보기</button>}
+      {pages.length > 0 && <button type="button" className={`${button} border-gray-900`} onClick={() => setOpen(true)}>홈페이지 미리보기</button>}
     </div>
     {changes.length > 0 && <details><summary className="cursor-pointer text-sm">무엇이 바뀌는지 보기</summary><div className="mt-3 max-h-96 overflow-y-auto"><ChangeList changes={changes} /></div></details>}
     {open && <PreviewDialog changes={changes} draft={draft} pages={pages} note={note} onClose={() => setOpen(false)} onSave={save} />}

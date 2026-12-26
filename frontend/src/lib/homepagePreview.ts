@@ -1,9 +1,14 @@
+import type { Product } from "./api";
 import { HOMEPAGE, WEBSITE_API, websiteApi, WebsiteNotice, WebsiteProduct } from "./website";
 
 /** 저장하기 전의 내용. id 가 null 이면 새로 등록하는 항목이다. */
 export type Draft = {
   site?: object;
   product?: Omit<WebsiteProduct, "id"> & { id: number | null };
+  /** 재고관리 제품. 저장하면 홈페이지 상품으로 동기화된다. photo 는 아직 올리지 않은 사진(data: 주소)이다. */
+  inventory?: Pick<Product, "name" | "model" | "color" | "work_type" | "item_type" | "image_url" | "has_image"> & {
+    id: number | null; brand: { name: string } | null; variants: { size: string }[] };
+  photo?: string;
   order?: { kind: "sort" | "best"; ids: number[] };
   notice?: Pick<WebsiteNotice, "title" | "content" | "is_pinned"> & { id: number | null };
   catalog?: { id: number | null; title: string; image_url: string; file_url: string; sort_order: number };
@@ -35,6 +40,8 @@ function merge<T extends Row>(rows: T[], draft: { id: number | null }): T[] {
 }
 const newest = (a: Row, b: Row) => Date.parse(b.created_at) - Date.parse(a.created_at);
 
+const PHOTO = "preview:photo"; // 서버에는 사진 대신 이 표시를 보내고, 받은 결과에서 바꿔 넣는다.
+
 /** 미리보기 화면이 요청한 홈페이지 데이터에 저장 전 내용을 적용해 돌려준다. */
 export async function answerPreview(path: string, draft: Draft): Promise<unknown> {
   const { pathname, searchParams } = new URL(path, "http://preview");
@@ -42,9 +49,11 @@ export async function answerPreview(path: string, draft: Draft): Promise<unknown
   if (!resource) throw new Error("미리보기에서 지원하지 않는 요청입니다.");
 
   if (resource === "site") return { ...await published<object>(path), ...draft.site };
-  if (resource === "product-groups" && (draft.product || draft.order)) {
-    return websiteApi("/preview/product-groups", { method: "POST", body: JSON.stringify({
-      product: draft.product, order: draft.order, ...Object.fromEntries(searchParams), ...(id ? { product_id: Number(id) } : {}) }) });
+  if (resource === "product-groups" && (draft.product || draft.order || draft.inventory)) {
+    const inventory = draft.inventory && (draft.photo ? { ...draft.inventory, has_image: false, image_url: PHOTO } : draft.inventory);
+    const result = await websiteApi("/preview/product-groups", { method: "POST", body: JSON.stringify({
+      product: draft.product, order: draft.order, inventory, ...Object.fromEntries(searchParams), ...(id ? { product_id: Number(id) } : {}) }) });
+    return draft.photo ? JSON.parse(JSON.stringify(result).replaceAll(JSON.stringify(PHOTO), () => JSON.stringify(draft.photo))) : result;
   }
   if (resource === "notices" && draft.notice) {
     if (id) return Number(id) === previewId(draft.notice.id)

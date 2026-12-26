@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import FlowPanel, { FlowSelection } from "@/components/FlowPanel";
+import FlowPanel, { FlowSelection, productQuery } from "@/components/FlowPanel";
 import { api, Client, MOVE_LABEL, Movement, Product, won } from "@/lib/api";
 
 const TYPE_STYLE: Record<Movement["type"], string> = {
@@ -29,7 +29,7 @@ export default function HistoryPage() {
   useEffect(() => {
     if (product === null) return; // 그래프에서 첫 상품이 정해질 때까지 대기
     let cancelled = false;
-    api<Movement[]>(`/movements?limit=500${product === "all" ? "" : `&product_id=${product}`}`)
+    api<Movement[]>(`/movements?limit=500${productQuery(product)}`)
       .then((rows) => { if (!cancelled) setMoves(rows); })
       .catch((e: Error) => { if (!cancelled) { setMoves([]); alert(e.message); } });
     return () => { cancelled = true; };

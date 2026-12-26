@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -25,10 +25,10 @@ def _to_out(m: Movement) -> MovementOut:
 
 
 @router.get("", response_model=list[MovementOut])
-def list_movements(limit: int = 200, product_id: int | None = None, db: Session = Depends(get_db)):
+def list_movements(limit: int = 200, product_id: list[int] | None = Query(default=None), db: Session = Depends(get_db)):
     query = select(Movement)
-    if product_id is not None:
-        query = query.join(Movement.variant).where(Variant.product_id == product_id)
+    if product_id:
+        query = query.join(Movement.variant).where(Variant.product_id.in_(product_id))
     rows = db.scalars(
         query
         .options(

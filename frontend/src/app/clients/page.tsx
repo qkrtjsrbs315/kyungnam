@@ -228,7 +228,7 @@ export default function ClientsPage() {
         <div ref={detailRef} className="bg-white border border-gray-200 rounded-2xl p-5 scroll-mt-20">
           {selected ? (
             <>
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center justify-between mb-2">
                 <h3 className="font-extrabold">{selected.name}</h3>
                 <button
                   onClick={() => openEdit(selected)}
@@ -237,6 +237,8 @@ export default function ClientsPage() {
                   정보 수정
                 </button>
               </div>
+              {/* 화면보다 길어지면 카드 안에서 스크롤한다. key: 거래처를 바꾸면 맨 위부터 보여준다. */}
+              <div key={selected.id} role="region" aria-label="거래처 상세" tabIndex={0} className="max-h-[75dvh] overflow-y-auto pr-1">
               <p className="text-sm text-gray-500 mb-2">
                 {(() => {
                   const s = salesOf(selected.id);
@@ -299,6 +301,7 @@ export default function ClientsPage() {
                   </tbody>
                 </table>
               )}
+              </div>
             </>
           ) : (
             <p className="text-sm text-gray-500">왼쪽 목록에서 거래처를 선택하면 가져간 제품·사이즈별 수량과 단가를 확인할 수 있습니다.</p>

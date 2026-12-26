@@ -146,6 +146,10 @@ class InventoryCompatibility(unittest.TestCase):
         moves = self.client.get(f"/movements?product_id={self.product_id}").json()
         self.assertEqual((len(moves), {m["product_id"] for m in moves}), (6, {self.product_id}))
         self.assertEqual(len(self.client.get("/movements").json()), 7)
+        # 제품명으로 묶어 볼 때는 여러 제품을 함께 요청한다.
+        both = "&".join(f"product_id={p['product_id']}" for p in data["products"])
+        self.assertEqual(self.client.get(f"/stats/flow?start=2026-09-01&end=2026-09-30&{both}").json(), data)
+        self.assertEqual(len(self.client.get(f"/movements?{both}").json()), 7)
         monthly = self.client.get("/stats/flow?start=2026-08-01&unit=monthly").json()["periods"]
         self.assertEqual([(p["period"], p["out_qty"]) for p in monthly], [("2026-08", 50), ("2026-09", 17), ("2026-10", 60)])
 

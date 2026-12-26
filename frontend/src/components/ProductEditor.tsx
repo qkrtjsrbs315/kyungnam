@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { api, Brand, GOODS_SIZES, Product, productImageSrc, productLabel, SHOE_SIZES, uploadProductImage } from "@/lib/api";
+import { api, Brand, GOODS_SIZES, Product, productImageSrc, productLabel, resizeImage, SHOE_SIZES, uploadProductImage, WORK_TYPE_LABEL } from "@/lib/api";
+import { diffFields, won } from "@/lib/changes";
+import { Draft, previewId } from "@/lib/homepagePreview";
+import { websiteApi, WebsiteProduct } from "@/lib/website";
+import ReviewChanges from "./HomepagePreview";
 import { ChipGroup, ImageDropzone, SizePicker, Stepper } from "./Controls";
 
 const input = "w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm bg-white";
@@ -30,19 +34,25 @@ export default function ProductEditor({ product, products, brands, onBrandAdded,
   product: Product | null; products: Product[]; brands: Brand[];
   onBrandAdded: (brand: Brand) => void; onClose: () => void; onSaved: (product: Product) => void;
 }) {
-  const [form, setForm] = useState(() => ({
+  const [initial] = useState(() => ({
     category: product?.category ?? ("shoe" as Product["category"]),
     name: product?.name ?? "", model: product?.model ?? "", color: product?.color ?? "",
     work_type: product?.work_type ?? ("normal" as "light" | "normal"), item_type: product?.item_type ?? "",
     image_url: product?.image_url ?? "", brand_id: product?.brand ? String(product.brand.id) : "",
     low_stock_threshold: product?.low_stock_threshold ?? 10, base_price: product?.base_price ?? 0, memo: product?.memo ?? "",
   }));
+  const [form, setForm] = useState(initial);
   const original = useMemo(() => Object.fromEntries((product?.variants ?? []).map(v => [v.size, v.stock])), [product]);
-  const [sizes, setSizes] = useState<string[]>(product ? product.variants.map(v => v.size) : SHOE_SIZES);
+  const [initialSizes] = useState<string[]>(product ? product.variants.map(v => v.size) : SHOE_SIZES);
+  const [sizes, setSizes] = useState(initialSizes);
   const [stocks, setStocks] = useState<Record<string, number>>(original);
   const [newBrand, setNewBrand] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
+  const [photo, setPhoto] = useState(""); // 홈페이지 미리보기에 넣을 사진 (data: 주소)
+  // 연결된 홈페이지 상품. undefined: 확인 중, null: 아직 없음
+  const [website, setWebsite] = useState<WebsiteProduct | null | undefined>(product ? undefined : null);
+  const [resets, setResets] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [touched, setTouched] = useState(false);
@@ -54,6 +64,13 @@ export default function ProductEditor({ product, products, brands, onBrandAdded,
     return () => { document.body.style.overflow = overflow; };
   }, []);
 
+  useEffect(() => {
+    if (!product) return;
+    let stale = false;
+    websiteApi<WebsiteProduct[]>("/products").then(all => { if (!stale) setWebsite(all.find(p => p.inventory_product_id === product.id) ?? null); }).catch(() => {});
+    return () => { stale = true; };
+  }, [product]);
+
   const set = (change: Partial<typeof form>) => { setTouched(true); setForm(f => ({ ...f, ...change })); };
   const allSizes = form.category === "shoe" ? SHOE_SIZES : GOODS_SIZES;
   const shown = allSizes.filter(s => sizes.includes(s));
@@ -63,6 +80,41 @@ export default function ProductEditor({ product, products, brands, onBrandAdded,
   const total = shown.reduce((n, s) => n + (stocks[s] ?? 0), 0);
   const image = preview || (product ? productImageSrc({ ...product, image_url: form.image_url || null }) : form.image_url);
 
+  const brandName = (id: string) => brands.find(b => String(b.id) === id)?.name ?? "";
+  const stockText = (names: string[], values: Record<string, number>) => names.filter(s => (stocks[s] ?? 0) !== (original[s] ?? 0)).map(s => `${s}: ${values[s] ?? 0}개`).join(", ");
+  const snapshot = (f: typeof form, list: string[], values: Record<string, number>, picture: string) => ({ ...f,
+    sizes: allSizes.filter(s => list.includes(s)), stock: stockText(shown, values), picture,
+    work_type: f.category === "shoe" ? f.work_type : "", item_type: f.category === "goods" ? f.item_type : "" });
+  const savedImage = product ? productImageSrc(product) ?? "" : "";
+  const beforeSizes = form.category === initial.category ? initialSizes : allSizes;
+  const changes = diffFields(snapshot(initial, beforeSizes, original, savedImage), snapshot(form, sizes, stocks, image ?? ""), [
+    { key: "category", label: "구분", text: (v: string) => (v === "shoe" ? "신발" : "용품") },
+    { key: "name", label: "제품명" }, { key: "model", label: "모델명" }, { key: "sizes", label: "사이즈", text: (v: string[]) => v.join(", ") },
+    { key: "picture", label: "이미지", image: true }, { key: "brand_id", label: "브랜드", text: brandName },
+    { key: "work_type", label: "작업 용도", text: (v: string) => WORK_TYPE_LABEL[v] ?? "" }, { key: "item_type", label: "품목" }, { key: "color", label: "색상" },
+    { key: "stock", label: "재고 (홈페이지에 표시 안 됨)" }, { key: "low_stock_threshold", label: "부족재고 기준 (홈페이지에 표시 안 됨)", text: (v: number) => `${v}개` },
+    { key: "base_price", label: "대리점가 (홈페이지에 표시 안 됨)", text: (v: number) => (v ? won(v) : "") }, { key: "memo", label: "메모 (홈페이지에 표시 안 됨)" },
+  ]);
+  const draft: Draft = { photo: photo || undefined, inventory: { id: product?.id ?? null, name: form.name.trim() || "제품명 없음",
+    model: form.model.trim() || null, color: form.color.trim() || null, work_type: form.category === "shoe" ? form.work_type : null,
+    item_type: form.category === "goods" ? form.item_type.trim() || null : null, image_url: form.image_url.trim() || null, has_image: product?.has_image ?? false,
+    brand: form.brand_id ? { name: brandName(form.brand_id) } : null, variants: shown.map(size => ({ size })) } };
+  const pages = [...(website === undefined ? [] : [{ label: "상품 상세", path: `/products/${previewId(website?.id ?? null)}` }]),
+    { label: "상품 목록", path: "/products?cat=all" }, { label: "첫 화면", path: "/" }];
+
+  async function chooseImage(f: File) {
+    setTouched(true); setFile(f); setPreview(URL.createObjectURL(f)); setPhoto("");
+    try {
+      const blob = await resizeImage(f);
+      const reader = new FileReader();
+      reader.onload = () => setPhoto(String(reader.result));
+      reader.readAsDataURL(blob);
+    } catch (e) { setError((e as Error).message); }
+  }
+  function reset() {
+    setForm(initial); setSizes(initialSizes); setStocks(original); setFile(null); setPreview(""); setPhoto("");
+    setNewBrand(null); setError(""); setTouched(false); setResets(n => n + 1);
+  }
   function close() {
     if (!saving && (!touched || confirm("저장하지 않은 변경 사항이 있습니다. 닫을까요?"))) onClose();
   }
@@ -124,7 +176,7 @@ export default function ProductEditor({ product, products, brands, onBrandAdded,
         <h2 className="truncate text-lg font-extrabold">{product ? `제품 수정 — ${productLabel(product)}` : "제품 등록"}</h2>
         <button type="button" aria-label="닫기" className="h-10 w-10 shrink-0 rounded-lg text-lg hover:bg-gray-100" onClick={close}>✕</button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"><fieldset disabled={saving} className="min-w-0">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"><fieldset key={resets} disabled={saving} className="min-w-0">
         {!product && <Section title="구분"><ChipGroup label="구분" options={[["shoe", "신발"], ["goods", "용품"]]} value={form.category}
           onChange={v => { set({ category: v as Product["category"], color: "", item_type: "" }); setSizes(v === "shoe" ? SHOE_SIZES : GOODS_SIZES); setStocks({}); }} /></Section>}
         <Section title="이름">
@@ -149,7 +201,7 @@ export default function ProductEditor({ product, products, brands, onBrandAdded,
           {product && <p className="mt-2 text-xs text-gray-500">여기서 바꾼 재고는 실제 수량을 맞추는 용도이며 입출고 내역과 통계에 남지 않습니다. 납품·입고는 입고·출고 메뉴에서 등록하세요.</p>}
         </Section>
         <Section title="이미지">
-          <ImageDropzone label={image ? "이미지 바꾸기" : "이미지 올리기"} onFiles={([f]) => { setTouched(true); setFile(f); setPreview(URL.createObjectURL(f)); }}>
+          <ImageDropzone label={image ? "이미지 바꾸기" : "이미지 올리기"} onFiles={([f]) => void chooseImage(f)}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {image && <img src={image} alt="제품 이미지 미리보기" className="max-h-36 rounded-lg object-contain" />}
           </ImageDropzone>
@@ -179,7 +231,10 @@ export default function ProductEditor({ product, products, brands, onBrandAdded,
         </Section>
         <Section title="메모"><textarea aria-label="메모" className={`${input} min-h-20`} value={form.memo} onChange={e => set({ memo: e.target.value })} /></Section>
       </fieldset></div>
-      <footer className="border-t border-gray-100 px-5 py-3">
+      <footer className="max-h-[50dvh] shrink-0 space-y-3 overflow-y-auto border-t border-gray-100 px-5 py-3">
+        <ReviewChanges changes={changes} draft={draft} pages={pages} onReset={reset} onSave={() => void save()}
+          note={website && !website.is_active ? "홈페이지 상품 관리에서 공개를 꺼 둔 제품이라 홈페이지에 나타나지 않습니다."
+            : website ? "홈페이지 상품 관리에서 따로 고친 설명·이미지·분류는 여기서 바꿔도 그대로 유지됩니다." : undefined} />
         {error && <p role="alert" className="mb-2 rounded-lg bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={close} disabled={saving} className="min-h-11 rounded-lg border border-gray-200 px-5 text-sm font-bold">취소</button>

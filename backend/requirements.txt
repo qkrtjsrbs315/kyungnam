@@ -9,3 +9,4 @@ firebase-admin
 python-multipart
 pyjwt
 openpyxl
+boto3>=1.35,<2

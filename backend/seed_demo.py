@@ -2,11 +2,15 @@
 import random
 from datetime import datetime, timedelta
 
-from app.database import Base, SessionLocal, engine
+from app.database import SessionLocal, engine
 from app.models import Brand, Client, ClientPrice, Movement, Product, Variant, SHOE_SIZES
+from app.migrations import ensure_schema
+
+if engine.dialect.name != "sqlite":
+    raise RuntimeError("Demo seeding is only allowed on local SQLite, not the connected Neon database.")
 
 random.seed(42)
-Base.metadata.create_all(bind=engine)
+ensure_schema(engine)
 
 with SessionLocal() as db:
     if not db.query(Brand).count():

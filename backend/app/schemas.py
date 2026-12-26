@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .brand_names import brand_name
+from .models import size_order
 
 
 class ORMModel(BaseModel):
@@ -60,6 +61,14 @@ class VariantOut(ORMModel):
     stock: int
 
 
+class SizesUpdate(BaseModel):
+    """취급 사이즈 추가/삭제와 재고 증감. 재고는 동시 수정에 안전하도록 증감분으로 받는다."""
+
+    add: list[str] = Field(default_factory=list)
+    remove: list[str] = Field(default_factory=list)
+    stock_delta: dict[str, int] = Field(default_factory=dict)  # {"250": 3, "260": -1}
+
+
 class ProductCreate(BaseModel):
     category: Literal["shoe", "goods"]
     name: str = Field(min_length=1, max_length=200)
@@ -73,6 +82,7 @@ class ProductCreate(BaseModel):
     memo: str | None = None
     brand_id: int | None = None
     initial_stocks: dict[str, int] = Field(default_factory=dict)  # {"250": 10, ...}
+    sizes: list[str] | None = Field(default=None, min_length=1)  # 취급 사이즈 (생략 시 전체)
 
 
 class ProductUpdate(BaseModel):
@@ -86,6 +96,7 @@ class ProductUpdate(BaseModel):
     base_price: int | None = Field(default=None, ge=0)
     memo: str | None = None
     brand_id: int | None = None
+    sizes: SizesUpdate | None = None
 
 
 class ProductOut(ORMModel):
@@ -103,6 +114,11 @@ class ProductOut(ORMModel):
     memo: str | None
     brand: BrandOut | None
     variants: list[VariantOut]
+
+    @field_validator("variants")
+    @classmethod
+    def _sort_sizes(cls, variants: list[VariantOut]) -> list[VariantOut]:
+        return sorted(variants, key=lambda v: size_order(v.size))
 
 
 # ---------- 입출고 ----------
@@ -178,6 +194,48 @@ class ClientSalesRow(BaseModel):
     out_qty: int
     return_qty: int
     sales_amount: int  # 출고액 - 반품액
+
+
+class FlowTotals(BaseModel):
+    in_qty: int
+    out_qty: int
+    return_qty: int
+
+
+class FlowPeriod(FlowTotals):
+    period: str  # '2026-08-27' 또는 '2026-08' (내역이 있는 기간만)
+
+
+class FlowProduct(FlowTotals):
+    product_id: int
+    product_name: str
+    product_model: str | None
+    color: str | None
+
+
+class FlowSize(FlowTotals):
+    size: str
+
+
+class FlowOut(BaseModel):
+    """입출고 그래프용 집계"""
+
+    periods: list[FlowPeriod]
+    products: list[FlowProduct]
+    sizes: list[FlowSize]
+
+
+class ClientProductRow(BaseModel):
+    """거래처가 가져간 제품·사이즈별 수량"""
+
+    product_id: int
+    product_name: str
+    product_model: str | None
+    color: str | None
+    brand_name: str | None
+    size: str
+    out_qty: int
+    return_qty: int
 
 
 class DashboardOut(BaseModel):

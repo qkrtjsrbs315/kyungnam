@@ -6,7 +6,23 @@ export type WebsiteProduct = {
   description: string; price: number; categories: string[]; subcategory: string;
   image_url: string; image_urls: string[]; store_url: string;
   detail_image_urls: string[];
+  /** 홈페이지에 표시할 사이즈. 비어 있으면 등록된 사이즈 전체를 표시합니다. */
+  display_sizes: string[];
+  /** 재고관리에 등록된 사이즈 (서버가 계산, 읽기 전용) */
+  available_sizes?: string[];
+  best_rank: number | null;
   is_active: boolean; is_best: boolean; is_new: boolean; sort_order: number;
+};
+export type WebsiteNotice = {
+  id: number; title: string; content: string; is_pinned: boolean; created_at: string; updated_at: string;
+};
+export type WebsiteInquiry = {
+  id: number; category: string; name: string; phone: string; email: string;
+  title: string; content: string; status: string; admin_memo: string; created_at: string;
+};
+export const INQUIRY_STATES: Record<string, string> = { pending: "접수", answered: "답변 완료", closed: "종료" };
+export const INQUIRY_CATEGORIES: Record<string, string> = {
+  product: "제품 문의", size: "사이즈 문의", order: "주문·배송 문의", as: "교환·반품·AS", etc: "기타",
 };
 export type WebsiteOrder = {
   id: number; company_name: string; contact_name: string; phone: string;

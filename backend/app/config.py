@@ -1,4 +1,9 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+PROJECT_DIR = BACKEND_DIR.parent
 
 
 class Settings(BaseSettings):
@@ -6,7 +11,15 @@ class Settings(BaseSettings):
 
     # Neon PostgreSQL 연결 문자열 (예: postgresql+psycopg://user:pw@host/db?sslmode=require)
     # 미설정 시 로컬 SQLite로 동작해 DB 없이도 개발할 수 있다.
-    database_url: str = "sqlite:///./dev.db"
+    database_url: str = f"sqlite:///{(BACKEND_DIR / 'dev.db').as_posix()}"
+    database_url_unpooled: str = ""
+
+    # Neon CLI writes these server-only settings to the repository-root .env.local.
+    aws_access_key_id: str = ""
+    aws_secret_access_key: str = ""
+    aws_endpoint_url_s3: str = ""
+    aws_region: str = ""
+    product_images_bucket: str = "assets"
 
     # CORS 허용 프론트엔드 주소 (쉼표 구분)
     frontend_origins: str = "http://localhost:3000"
@@ -32,7 +45,11 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     alert_email_to: str = ""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(
+        env_file=(BACKEND_DIR / ".env", PROJECT_DIR / ".env", PROJECT_DIR / ".env.local"),
+        env_file_encoding="utf-8",
+        extra="ignore",  # Neon also supplies NEON_BRANCH and other service variables.
+    )
 
 
 settings = Settings()

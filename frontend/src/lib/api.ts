@@ -57,6 +57,22 @@ export type ClientSalesRow = {
   return_qty: number;
   sales_amount: number;
 };
+export type FlowTotals = { in_qty: number; out_qty: number; return_qty: number };
+export type Flow = {
+  periods: (FlowTotals & { period: string })[];
+  products: (FlowTotals & { product_id: number; product_name: string; product_model: string | null; color: string | null })[];
+  sizes: (FlowTotals & { size: string })[];
+};
+export type ClientProductRow = {
+  product_id: number;
+  product_name: string;
+  product_model: string | null;
+  color: string | null;
+  brand_name: string | null;
+  size: string;
+  out_qty: number;
+  return_qty: number;
+};
 export type MonthlyRow = {
   month: string; // '2026-08'
   in_qty: number;
@@ -126,6 +142,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function productLabel(p: { model?: string | null; name: string }) {
   return p.model ? `${p.model} · ${p.name}` : p.name;
+}
+/** 한국시간 날짜 'YYYY-MM-DD' */
+export function kstDate(d = new Date()) {
+  return d.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
 }
 export function won(n: number) {
   return n.toLocaleString("ko-KR") + "원";

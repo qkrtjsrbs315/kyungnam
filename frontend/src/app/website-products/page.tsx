@@ -1,13 +1,15 @@
 "use client";
 
+import { ChipGroup, SizePicker, Stepper, Switch, ToggleChips } from "@/components/Controls";
+import ProductOrder from "@/components/ProductOrder";
 import WebsiteImagesEditor from "@/components/WebsiteImagesEditor";
 import { useCallback, useEffect, useState } from "react";
 import { api, Product, productImageSrc, productLabel } from "@/lib/api";
 import { websiteApi, websiteImage, WebsiteProduct, WEBSITE_CATEGORIES, WEBSITE_SUBCATEGORIES, syncWebsiteProducts } from "@/lib/website";
 
 const empty = (): Omit<WebsiteProduct, "id"> => ({ name: "", inventory_product_id: null, description: "", price: 0,
-  categories: [], subcategory: "", image_url: "", image_urls: [], detail_image_urls: [], store_url: "", is_active: true,
-  is_best: false, is_new: false, sort_order: 0 });
+  categories: [], subcategory: "", image_url: "", image_urls: [], detail_image_urls: [], display_sizes: [], store_url: "", is_active: true,
+  is_best: false, best_rank: null, is_new: false, sort_order: 0 });
 const input = "w-full border border-gray-300 rounded-lg p-2.5 bg-white";
 const button = "border rounded-lg px-4 py-2 bg-white disabled:opacity-50";
 
@@ -24,6 +26,7 @@ export default function WebsiteProductsPage() {
   const [syncing, setSyncing] = useState(false);
   const [warning, setWarning] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [ordering, setOrdering] = useState<"sort" | "best" | null>(null);
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
@@ -45,7 +48,30 @@ export default function WebsiteProductsPage() {
   useEffect(() => { void load(); void refreshInventory(); }, [load, refreshInventory]);
 
   function edit(p?: WebsiteProduct) {
-    setEditing(p?.id ?? null); setForm(p ? { ...p, detail_image_urls: p.detail_image_urls ?? [] } : empty()); setError(""); setMessage("");
+    setOrdering(null);
+    setEditing(p?.id ?? null);
+    setForm(p ? { ...p, detail_image_urls: p.detail_image_urls ?? [], display_sizes: p.display_sizes ?? [], best_rank: p.best_rank ?? null } : empty());
+    setError(""); setMessage("");
+    // 수정 폼은 긴 목록 위에 열리므로 화면 맨 위로 이동한다.
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  // display_sizes가 비어 있으면 등록된 사이즈 전체를 표시한다. 전부 체크하면 다시 빈 값(전체)으로 저장한다.
+  const availableSizes = form.available_sizes ?? [];
+  const chosenSizes = availableSizes.filter(s => form.display_sizes.includes(s));
+  const shownSizes = chosenSizes.length ? chosenSizes : availableSizes;
+  function chooseSizes(next: string[]) {
+    if (!next.length) { setError("사이즈를 하나 이상 선택해 주세요."); return; }
+    setError("");
+    setForm(f => ({ ...f, display_sizes: next.length === availableSizes.length ? [] : next }));
+  }
+  /** 목록에서 공개·BEST·NEW 를 바로 켜고 끈다. */
+  async function toggle(p: WebsiteProduct, key: "is_active" | "is_best" | "is_new") {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const saved = await websiteApi<WebsiteProduct>(`/products/${p.id}`, { method: "PUT", body: JSON.stringify({ ...p, [key]: !p[key] }) });
+      setProducts(all => all.map(x => x.id === p.id ? { ...x, ...saved } : x));
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
   }
   function importInventory(id: number | null) {
     const p = inventory.find(p => p.id === id);
@@ -89,28 +115,43 @@ export default function WebsiteProductsPage() {
         <p className="text-xs text-gray-500">재고 제품을 선택하면 이름과 대표 이미지를 가져옵니다. 대리점가와 홈페이지 판매가격은 별도로 관리합니다.</p>
         <div className="grid md:grid-cols-2 gap-4">
           <label>홈페이지 상품명<input required className={input} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
-          <label>판매가격 (원)<input required type="number" min="0" className={input} value={form.price} onChange={e => setForm({ ...form, price: Number(e.target.value) })} /></label>
+          <div><p>판매가격 (원)</p><div className="flex flex-wrap items-center gap-2"><Stepper label="판매가격" step={1000} value={form.price} onChange={price => setForm({ ...form, price })} />
+            {[1000, 5000, 10000].map(n => <button key={n} type="button" className="rounded-lg border bg-white px-3 py-2 text-xs font-bold" onClick={() => setForm(f => ({ ...f, price: f.price + n }))}>+{n.toLocaleString()}</button>)}</div></div>
         </div>
-        <div className="flex flex-wrap gap-4">{Object.entries(WEBSITE_CATEGORIES).map(([key, label]) =>
-          <label key={key}><input type="checkbox" checked={form.categories.includes(key)} onChange={e => setForm({ ...form, categories: e.target.checked ? [...form.categories, key] : form.categories.filter(c => c !== key) })} /> {label}</label>)}</div>
-        <label className="block">기능 분류<select className={input} value={form.subcategory} onChange={e => setForm({ ...form, subcategory: e.target.value })}>
-          <option value="">없음</option>{Object.entries(WEBSITE_SUBCATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <div><p className="mb-1.5">분류</p><ToggleChips label="분류" options={Object.entries(WEBSITE_CATEGORIES)} value={form.categories} onChange={categories => setForm({ ...form, categories })} /></div>
+        <fieldset className="rounded-xl border border-gray-200 p-4">
+          <legend className="px-1 font-bold">홈페이지에 표시할 사이즈</legend>
+          {availableSizes.length ? <>
+            <SizePicker sizes={availableSizes} value={shownSizes} onChange={chooseSizes} />
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-500">
+              <span>{chosenSizes.length ? `${shownSizes.length}개 표시 / 등록 ${availableSizes.length}개` : "등록된 사이즈를 모두 표시합니다."} 선택하지 않은 사이즈는 홈페이지 상품 상세와 발주 문의에서 숨겨집니다.</span>
+              {form.display_sizes.length > 0 && <button type="button" className="underline" onClick={() => setForm(f => ({ ...f, display_sizes: [] }))}>전체 표시로 되돌리기</button>}
+            </div>
+          </> : <p className="text-sm text-gray-500">재고관리에 등록된 사이즈가 없습니다. 재고 제품에 사이즈를 등록하면 여기서 표시할 사이즈를 고를 수 있습니다.</p>}
+        </fieldset>
+        <div><p className="mb-1.5">기능 분류</p><ChipGroup label="기능 분류" options={[["", "없음"], ...Object.entries(WEBSITE_SUBCATEGORIES)]} value={form.subcategory} onChange={subcategory => setForm({ ...form, subcategory })} /></div>
         <label className="block">상품 설명<textarea rows={6} className={input} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
         <label className="block">스마트스토어 구매 링크<input type="url" className={input} value={form.store_url} onChange={e => setForm({ ...form, store_url: e.target.value })} /></label>
         <WebsiteImagesEditor value={form} onChange={images => setForm(f => ({...f, ...images}))} onBusy={setBusy} onError={setError} />
-        <div className="flex flex-wrap gap-4">{([['is_active', '홈페이지 공개'], ['is_best', 'BEST'], ['is_new', 'NEW']] as const).map(([key, label]) =>
-          <label key={key}><input type="checkbox" checked={form[key]} onChange={e => setForm({ ...form, [key]: e.target.checked })} /> {label}</label>)}</div>
-        <label className="block">정렬 순서<input type="number" className={input} value={form.sort_order} onChange={e => setForm({ ...form, sort_order: Number(e.target.value) })} /></label>
+        <div className="flex flex-wrap gap-5">{([['is_active', '홈페이지 공개'], ['is_best', 'BEST'], ['is_new', 'NEW']] as const).map(([key, label]) =>
+          <Switch key={key} label={label} checked={form[key]} onChange={v => setForm(f => ({ ...f, [key]: v }))} />)}</div>
+        <p className="text-xs text-gray-500">상품 순서와 BEST 순위는 목록 위의 순서 바꾸기 버튼에서 끌어서 정합니다.</p>
         <div className="flex gap-2"><button type="submit" className="bg-gray-900 text-white rounded-lg px-5 py-2">{busy ? "저장 중…" : "저장"}</button>
           <button type="button" className={button} onClick={() => setEditing(undefined)}>닫기</button></div>
       </fieldset>
     </form>}
+    {ordering && <ProductOrder key={ordering} kind={ordering} products={products} onClose={() => setOrdering(null)}
+      onSaved={() => { setOrdering(null); setMessage("홈페이지에 순서를 반영했습니다."); void load(); }} />}
     <div className="bg-white border rounded-2xl p-5 space-y-4">
       <div className="flex flex-wrap gap-2"><input placeholder="상품명 검색" aria-label="상품명 검색" className={input} value={query} onChange={e => setQuery(e.target.value)} /><button className={button} onClick={() => void load()} disabled={busy || loading || syncing}>목록 새로고침</button><button className={button} onClick={() => void sync()} disabled={busy || syncing || loading}>{syncing ? "재고 동기화 중…" : "재고 상품 동기화"}</button></div>
+      <div className="flex flex-wrap gap-2">{([["sort", "↕ 상품 순서 바꾸기"], ["best", "★ BEST 순위 바꾸기"]] as const).map(([kind, label]) =>
+        <button key={kind} className={button} disabled={busy || loading || !loaded} onClick={() => { setEditing(undefined); setMessage(""); setOrdering(kind); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{label}</button>)}</div>
       {loading && <p role="status">상품 목록을 불러오는 중…</p>}
-      {loaded && <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th>상품</th><th>재고 연결</th><th>판매가격</th><th>공개</th><th>관리</th></tr></thead>
+      {loaded && <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th>상품</th><th>재고 연결</th><th>판매가격</th><th>표시</th><th>관리</th></tr></thead>
         <tbody>{products.filter(p => p.name.toLowerCase().includes(query.toLowerCase())).map(p => <tr key={p.id} className="border-t">
-          <td className="py-4"><div className="flex items-center gap-3">{p.image_url && <img src={websiteImage(p.image_url)} alt="" className="h-14 w-16 rounded border object-contain" loading="lazy" />}<div>{p.name}<p className="mt-1 text-xs text-gray-500">촬영 {p.image_urls.length + (p.image_url ? 1 : 0)}장 · 상세 {p.detail_image_urls?.length ?? 0}장</p></div></div></td><td>{p.inventory_product_id ? `제품 #${p.inventory_product_id}` : "홈페이지 전용"}</td><td>{p.price.toLocaleString()}원</td><td>{p.is_active ? "공개" : "비공개"}</td>
+          <td className="py-4"><div className="flex items-center gap-3">{p.image_url && <img src={websiteImage(p.image_url)} alt="" className="h-14 w-16 rounded border object-contain" loading="lazy" />}<div>{p.name}<p className="mt-1 text-xs text-gray-500">촬영 {p.image_urls.length + (p.image_url ? 1 : 0)}장 · 상세 {p.detail_image_urls?.length ?? 0}장</p></div></div></td><td>{p.inventory_product_id ? `제품 #${p.inventory_product_id}` : "홈페이지 전용"}</td><td>{p.price.toLocaleString()}원</td><td><div className="flex min-w-40 flex-wrap gap-1">{([["is_active", "공개"], ["is_best", "BEST"], ["is_new", "NEW"]] as const).map(([key, label]) =>
+            <button key={key} type="button" aria-pressed={p[key]} aria-label={`${p.name} ${label}`} disabled={busy} onClick={() => void toggle(p, key)}
+              className={`min-h-9 rounded-lg border px-2.5 text-xs font-bold disabled:opacity-50 ${p[key] ? "border-gray-900 bg-gray-900 text-white" : "border-gray-200 bg-white text-gray-400"}`}>{label}</button>)}</div></td>
           <td><button className={button} onClick={() => edit(p)} disabled={busy}>수정</button></td></tr>)}</tbody></table>
           {!products.length && <p className="py-5">등록된 홈페이지 상품이 없습니다.</p>}</div>}
     </div>

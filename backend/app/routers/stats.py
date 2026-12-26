@@ -1,14 +1,16 @@
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Brand, Client, Movement, Product, Variant
+from ..models import Brand, Client, Movement, Product, Variant, size_order
 from ..brand_names import brand_name
-from ..schemas import ClientSalesRow, DashboardOut, MonthlyRow, OutboundRow, SalesRow
+from ..schemas import (
+    ClientProductRow, ClientSalesRow, DashboardOut, FlowOut, FlowPeriod, FlowProduct, FlowSize, MonthlyRow, OutboundRow, SalesRow,
+)
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -67,6 +69,48 @@ def monthly(months: int = 12, db: Session = Depends(get_db)):
         .order_by(month_expr)
     ).all()
     return [MonthlyRow(month=r[0], in_qty=r[1], out_qty=r[2], return_qty=r[3]) for r in rows]
+
+
+@router.get("/flow", response_model=FlowOut)
+def flow(
+    start: date,
+    unit: Literal["daily", "monthly"] = "daily",
+    end: date | None = None,
+    db: Session = Depends(get_db),
+):
+    """기간별·제품별·사이즈별 입고/출고/반품 수량. start/end 는 한국시간 날짜(양끝 포함)."""
+    day = _period_expr(db, "daily")
+    filters = [day >= start.isoformat()]
+    if end:
+        filters.append(day <= end.isoformat())
+    totals = [
+        func.coalesce(func.sum(case((Movement.type == kind, Movement.qty), else_=0)), 0).label(f"{kind}_qty")
+        for kind in ("in", "out", "return")
+    ]
+    period = _period_expr(db, unit).label("period")
+    periods = db.execute(select(period, *totals).where(*filters).group_by("period").order_by("period")).mappings()
+    products = db.execute(
+        select(
+            Product.id.label("product_id"), Product.name.label("product_name"),
+            Product.model.label("product_model"), Product.color, *totals,
+        )
+        .join(Variant, Movement.variant_id == Variant.id)
+        .join(Product, Variant.product_id == Product.id)
+        .where(*filters)
+        .group_by(Product.id, Product.name, Product.model, Product.color)
+        .order_by(Product.id)
+    ).mappings()
+    sizes = db.execute(
+        select(Variant.size, *totals)
+        .join(Variant, Movement.variant_id == Variant.id)
+        .where(*filters)
+        .group_by(Variant.size)
+    ).mappings()
+    return FlowOut(
+        periods=[FlowPeriod(**r) for r in periods],
+        products=[FlowProduct(**r) for r in products],
+        sizes=sorted((FlowSize(**r) for r in sizes), key=lambda r: size_order(r.size)),
+    )
 
 
 @router.get("/outbound", response_model=list[OutboundRow])
@@ -188,6 +232,42 @@ def client_sales(days: int = 365, db: Session = Depends(get_db)):
     return [
         ClientSalesRow(
             client_id=r[0], client_name=r[1], out_qty=r[2], return_qty=r[3], sales_amount=int(r[4])
+        )
+        for r in rows
+    ]
+
+
+@router.get("/clients/{client_id}/products", response_model=list[ClientProductRow])
+def client_products(
+    client_id: int,
+    start: date | None = None,
+    end: date | None = None,
+    db: Session = Depends(get_db),
+):
+    """거래처가 가져간 제품·사이즈별 출고/반품 수량. start/end 는 한국시간 날짜(양끝 포함)."""
+    if not db.get(Client, client_id):
+        raise HTTPException(404, "거래처를 찾을 수 없습니다.")
+    filters = [Movement.client_id == client_id, Movement.type.in_(["out", "return"])]
+    day = _period_expr(db, "daily")
+    if start:
+        filters.append(day >= start.isoformat())
+    if end:
+        filters.append(day <= end.isoformat())
+    out_qty = func.sum(case((Movement.type == "out", Movement.qty), else_=0))
+    return_qty = func.sum(case((Movement.type == "return", Movement.qty), else_=0))
+    rows = db.execute(
+        select(Product.id, Product.name, Product.model, Product.color, Brand.name, Variant.size, out_qty, return_qty)
+        .join(Variant, Movement.variant_id == Variant.id)
+        .join(Product, Variant.product_id == Product.id)
+        .outerjoin(Brand, Product.brand_id == Brand.id)
+        .where(*filters)
+        .group_by(Product.id, Product.name, Product.model, Product.color, Brand.name, Variant.size)
+        .order_by(Product.id, Variant.size)
+    ).all()
+    return [
+        ClientProductRow(
+            product_id=r[0], product_name=r[1], product_model=r[2], color=r[3],
+            brand_name=brand_name(r[4]) if r[4] else None, size=r[5], out_qty=r[6], return_qty=r[7],
         )
         for r in rows
     ]

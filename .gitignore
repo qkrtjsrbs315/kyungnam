@@ -5,6 +5,15 @@ backend/.env
 __pycache__/
 *.pyc
 serviceAccountKey.json
+.vercel/
 
 # 회사 데이터 엑셀 파일은 저장소에 올리지 않음
 *.xlsx
+# 제품 촬영 원본 (대용량)
+/제품/
+.neon
+node_modules/
+.env
+.env.*
+!.env.example
+.logs/

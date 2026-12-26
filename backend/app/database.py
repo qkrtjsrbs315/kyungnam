@@ -19,6 +19,11 @@ if DATABASE_URL.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
 
 engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)
+MIGRATION_URL = _normalize_url(settings.database_url_unpooled or settings.database_url)
+migration_engine = (
+    engine if MIGRATION_URL == DATABASE_URL
+    else create_engine(MIGRATION_URL, pool_pre_ping=True)
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

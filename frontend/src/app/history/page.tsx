@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import FlowPanel from "@/components/FlowPanel";
 import { api, Client, MOVE_LABEL, Movement, Product, won } from "@/lib/api";
 
 const TYPE_STYLE: Record<Movement["type"], string> = {
@@ -136,7 +137,11 @@ export default function HistoryPage() {
         </div>
       </div>
 
+      <div className="mb-4">
+        <FlowPanel type={filter} refresh={moves} />
+      </div>
       <div className="bg-white border border-gray-200 rounded-2xl p-5">
+        <h2 className="mb-3 font-extrabold">내역 <span className="text-sm font-normal text-gray-500">(최근 500건 중 {filtered.length}건)</span></h2>
         {filtered.length === 0 ? (
           <p className="text-sm text-gray-500">내역이 없습니다.</p>
         ) : (

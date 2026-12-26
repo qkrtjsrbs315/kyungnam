@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import ClientProducts from "@/components/ClientProducts";
+import { ChipGroup } from "@/components/Controls";
 import { api, Client, ClientPrice, ClientSalesRow, Product, productLabel, won } from "@/lib/api";
 
 export default function ClientsPage() {
@@ -8,9 +10,12 @@ export default function ClientsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [sales, setSales] = useState<ClientSalesRow[]>([]);
   const [selected, setSelected] = useState<Client | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
   const [prices, setPrices] = useState<ClientPrice[]>([]);
   const [form, setForm] = useState({ name: "", contact: "", memo: "" });
   const [priceForm, setPriceForm] = useState({ product_id: "", unit_price: "" });
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState("name");
   const [editing, setEditing] = useState<Client | null>(null);
   const [editForm, setEditForm] = useState({ name: "", contact: "", memo: "" });
 
@@ -27,7 +32,12 @@ export default function ClientsPage() {
 
   function select(c: Client) {
     setSelected(c);
+    setPrices([]);
     loadPrices(c.id);
+    // 좁은 화면에서는 상세가 목록 아래에 있으므로 그 위치로 이동
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
   }
 
   async function addClient() {
@@ -107,6 +117,10 @@ export default function ClientsPage() {
   }
 
   const salesOf = (clientId: number) => sales.find((s) => s.client_id === clientId);
+  const compact = (text: string | null) => (text ?? "").toLowerCase().replace(/[\s-]/g, "");
+  const visible = clients
+    .filter((c) => [c.name, c.contact, c.memo].some((text) => compact(text).includes(compact(query))))
+    .sort((a, b) => (sort === "out" ? (salesOf(b.id)?.out_qty ?? 0) - (salesOf(a.id)?.out_qty ?? 0) : 0) || a.name.localeCompare(b.name, "ko"));
   const productOf = (id: number) => products.find((p) => p.id === id);
 
   const input = "w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm bg-white";
@@ -116,7 +130,7 @@ export default function ClientsPage() {
     <div>
       <div className="mb-6">
         <h1 className="text-2xl font-extrabold">거래처</h1>
-        <p className="text-sm text-gray-500 mt-1">거래처별 단가와 매출을 관리합니다. 단가는 출고 시 자동 적용됩니다.</p>
+        <p className="text-sm text-gray-500 mt-1">거래처를 누르면 가져간 제품·사이즈별 수량과 단가를 볼 수 있습니다. 단가는 출고 시 자동 적용됩니다.</p>
       </div>
 
       <div className="grid lg:grid-cols-[1fr_1.1fr] gap-4 items-start">
@@ -146,10 +160,14 @@ export default function ClientsPage() {
 
           <div className="bg-white border border-gray-200 rounded-2xl p-5">
             <h3 className="font-extrabold mb-3.5">
-              거래처 목록 <span className="text-gray-500 font-bold text-sm">(총 {clients.length}곳)</span>
+              거래처 목록 <span className="text-gray-500 font-bold text-sm">({query.trim() ? `${visible.length}곳 / ` : ""}총 {clients.length}곳)</span>
             </h3>
-            {clients.length === 0 ? (
-              <p className="text-sm text-gray-500">등록된 거래처가 없습니다.</p>
+            <div className="mb-3 space-y-2">
+              <input type="search" aria-label="거래처 검색" className={input} placeholder="거래처명, 연락처, 메모 검색" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <ChipGroup label="거래처 정렬" options={[["name", "가나다순"], ["out", "출고 많은 순"]]} value={sort} onChange={setSort} />
+            </div>
+            {visible.length === 0 ? (
+              <p className="text-sm text-gray-500">{clients.length === 0 ? "등록된 거래처가 없습니다." : "검색 결과가 없습니다."}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -157,13 +175,13 @@ export default function ClientsPage() {
                     <tr className="text-left text-xs text-gray-500">
                       <th className="py-2.5 px-2">거래처</th>
                       <th className="py-2.5 px-2">연락처</th>
-                      <th className="py-2.5 px-2 text-right">출고량</th>
-                      <th className="py-2.5 px-2 text-right">매출액</th>
+                      <th className="py-2.5 px-2 text-right">출고량(1년)</th>
+                      <th className="py-2.5 px-2 text-right">매출액(1년)</th>
                       <th className="py-2.5 px-2"></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {clients.map((c) => {
+                    {visible.map((c) => {
                       const s = salesOf(c.id);
                       return (
                         <tr
@@ -171,7 +189,9 @@ export default function ClientsPage() {
                           onClick={() => select(c)}
                           className={`border-t border-gray-100 cursor-pointer hover:bg-gray-50 ${selected?.id === c.id ? "bg-gray-50" : ""}`}
                         >
-                          <td className="py-3 px-2 font-bold">{c.name}</td>
+                          <td className="py-3 px-2 font-bold">
+                            <button type="button" className="text-left underline-offset-4 hover:underline">{c.name}</button>
+                          </td>
                           <td className="py-3 px-2 text-gray-500">{c.contact ?? "-"}</td>
                           <td className="py-3 px-2 text-right tabular-nums">{s ? s.out_qty.toLocaleString() + "개" : "-"}</td>
                           <td className="py-3 px-2 text-right tabular-nums">{s ? won(s.sales_amount) : "-"}</td>
@@ -205,11 +225,11 @@ export default function ClientsPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-gray-200 rounded-2xl p-5">
+        <div ref={detailRef} className="bg-white border border-gray-200 rounded-2xl p-5 scroll-mt-20">
           {selected ? (
             <>
               <div className="flex items-center justify-between mb-1">
-                <h3 className="font-extrabold">{selected.name} — 제품별 단가</h3>
+                <h3 className="font-extrabold">{selected.name}</h3>
                 <button
                   onClick={() => openEdit(selected)}
                   className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-bold"
@@ -230,6 +250,9 @@ export default function ClientsPage() {
                   📝 {selected.memo}
                 </p>
               )}
+              <h4 className="font-bold text-sm mt-5 mb-2">가져간 제품·사이즈별 수량</h4>
+              <ClientProducts key={selected.id} clientId={selected.id} />
+              <h4 className="font-bold text-sm mt-7 mb-2">제품별 단가</h4>
               <div className="flex gap-2 mb-4">
                 <select
                   className={input}
@@ -278,7 +301,7 @@ export default function ClientsPage() {
               )}
             </>
           ) : (
-            <p className="text-sm text-gray-500">왼쪽 목록에서 거래처를 선택하면 단가와 매출을 확인할 수 있습니다.</p>
+            <p className="text-sm text-gray-500">왼쪽 목록에서 거래처를 선택하면 가져간 제품·사이즈별 수량과 단가를 확인할 수 있습니다.</p>
           )}
         </div>
       </div>

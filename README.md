@@ -35,6 +35,41 @@ kyungnam/
 
 ## 로컬 실행
 
+### Neon으로 실행 (기존 Next.js + FastAPI 구조 유지)
+
+루트의 `neon.ts`는 Postgres와 비공개 `assets` 버킷을 사용한다. `neon deploy`는
+인프라를 준비하고 루트 `.env.local`에 연결 변수를 저장하며, 웹앱 자체를 호스팅하지 않는다.
+프로젝트 연결은 Git에서 제외한 `.neon`에 저장된다.
+
+```powershell
+npm install
+npm --prefix frontend install
+backend\kyungnam\Scripts\python.exe -m pip install -r backend/requirements.txt
+neon deploy
+npm run db:migrate
+npm run build
+npm start
+```
+
+`npm start`는 프론트엔드(http://localhost:3000)와 API(http://127.0.0.1:8000)를 함께 실행한다.
+Python 가상환경이 다른 위치라면 `PYTHON` 환경변수로 Python 실행 파일을 지정한다.
+API는 `backend/.env` → 루트 `.env` → 루트 `.env.local` 순서로 읽고, 프로세스 환경변수가
+최우선이다. 프론트엔드에는 `frontend/.env.local`의 공개 설정만 전달한다.
+DB 연결 문자열과 저장소 자격증명은 `NEXT_PUBLIC_*` 변수로 만들지 않는다.
+
+- API 요청: 기존 SQLAlchemy + psycopg를 유지하고 pooled `DATABASE_URL` 사용.
+- 스키마 변경: `DATABASE_URL_UNPOOLED`로 추가형 마이그레이션 적용. 기존 데이터 삭제 없음.
+- 제품 이미지: 새 업로드는 Neon 비공개 버킷에 저장하고 DB에는 키만 기록. 기존 DB 이미지도 계속 조회.
+- 검증: 실행 중인 앱에 `npm run test:neon`. 별도 서버를 자동 실행/종료하려면 `npm run test:neon -- --start-app`.
+  이 검증은 실제 DB·스토리지에 임시 테스트 데이터를 만들고 삭제하며 기존 행이 그대로인지 검사한다.
+- 단위·호환성 테스트: `npm run test:backend` (메모리 SQLite 사용).
+- 초기 SQLite 이전: API 최초 실행 전에 `node scripts/backend.mjs import_sqlite.py <백업.sqlite>`.
+  대상 Postgres가 비어 있을 때만 가능하며 ID·이미지·계정 해시를 포함해 원본 값을 검증한다.
+
+Vercel에서는 frontend/backend 두 프로젝트를 유지하고, DB·S3 변수와 `SECRET_KEY`는
+백엔드 프로젝트에만 설정한다. 프론트에는 API의 배포 URL을 `NEXT_PUBLIC_API_URL`로,
+백엔드에는 프론트 배포 URL을 `FRONTEND_ORIGINS`로 설정한다.
+
 ### 백엔드 (FastAPI)
 
 ```powershell
@@ -111,6 +146,16 @@ DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require
 - 이번 변경은 새 DB 컬럼이나 데이터 재입력을 요구하지 않는다. 프론트엔드와 백엔드를 함께 배포한다. 이전 DB의 `base_price`/`memo` 컬럼은 기존 서버 시작 로직이 없을 때만 추가한다.
 - 호환성 테스트: `cd backend` 후 `python -m unittest test_inventory_compatibility` (별도 메모리 DB 사용).
 
+## 제품 수정·거래처·그래프
+
+- **제품·재고 → 수정:** 사이즈는 버튼(끌면 여러 개)으로 고르고 재고는 −/+ 로 맞춘다. 여기서 바꾼 재고는 입출고 내역·통계에 남지 않는다.
+  재고나 입출고 내역이 있는 사이즈는 뺄 수 없다.
+- **홈페이지 상품:** 공개/BEST/NEW 를 목록에서 바로 켜고 끄며, 상품 순서·BEST 순위·이미지 순서는 끌어서 바꾼다.
+  순서 저장은 홈페이지 API 의 `PUT /api/admin/product-order` 를 쓰므로 `kyungnam_order` 를 먼저 배포한다.
+- **거래처:** 검색(거래처명·연락처·메모), 가나다순/출고 많은 순 정렬, 거래처별 제품·사이즈 수량 그래프와 목록.
+- **입고·출고 / 입출고 내역:** 기간별·제품별·사이즈별 그래프 (`GET /stats/flow`, 한국시간 기준).
+- **배너·회사정보, 카탈로그:** 홈페이지 배너·회사 정보·기능 소개·카탈로그를 수정한다.
+
 ## 매출 현황
 
 `/sales` 페이지에서 판매(출고) 품목·매출액을 **일별/주별/월별 × 품목별/사이즈별/색깔별**로 조회한다.
@@ -143,9 +188,10 @@ DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require
 
 ## 제품 이미지
 
-업로드한 이미지는 별도 스토리지 없이 **DB(Neon)에 바이너리로 저장**된다.
-업로드 전에 프론트에서 긴 변 1000px JPEG 로 리사이즈하므로 장당 100~200KB 수준 -
-Neon 무료 용량(0.5GB)으로 수천 장을 담을 수 있다.
+Neon Object Storage가 설정되면 새 이미지는 **비공개 `assets` 버킷**에 저장하고,
+DB에는 객체 키만 기록한다. 기존 DB 바이너리 이미지도 계속 읽을 수 있으며,
+스토리지를 설정하지 않은 로컬 환경에서는 기존 DB 저장 방식을 사용한다.
+업로드 전에 프론트에서 긴 변 1000px JPEG로 리사이즈한다.
 `GET /products/{id}/image` 로 서빙되며 외부 이미지 URL 입력도 계속 지원한다.
 
 ## 데모 데이터
@@ -157,4 +203,5 @@ cd backend
 .\kyungnam\Scripts\python.exe seed_demo.py   # 12개월치 입출고 데모 데이터 생성
 ```
 
-초기화하려면 `backend/dev.db` 파일을 삭제하면 된다 (Neon 연결 시엔 사용되지 않음).
+Neon 연결이 설정되어 있으면 데모 스크립트는 실행을 거부한다. 데모에는 별도 SQLite
+`DATABASE_URL`과 같은 값의 `DATABASE_URL_UNPOOLED`를 사용한다.

@@ -9,6 +9,12 @@ from .database import Base
 # 신발 사이즈: 230~300(5 단위), 용품 사이즈: S/M/L
 SHOE_SIZES = [str(s) for s in range(230, 305, 5)]
 GOODS_SIZES = ["S", "M", "L"]
+_SIZE_ORDER = {size: i for i, size in enumerate(SHOE_SIZES + GOODS_SIZES)}
+
+
+def size_order(size: str) -> int:
+    """나중에 추가한 사이즈도 작은 순서대로 보이도록 하는 정렬 키"""
+    return _SIZE_ORDER.get(size, len(_SIZE_ORDER))
 
 
 class Brand(Base):
@@ -50,6 +56,7 @@ class Product(Base):
     # 업로드 이미지는 DB(Neon)에 직접 저장한다. 목록 조회 시 blob 을 안 읽도록 deferred.
     image_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     image_mime: Mapped[str | None] = mapped_column(String(50))
+    image_object_key: Mapped[str | None] = mapped_column(Text)
     low_stock_threshold: Mapped[int] = mapped_column(Integer, default=10)
     base_price: Mapped[int | None] = mapped_column(Integer)  # 대리점가 (엑셀 재고가치 계산용)
     memo: Mapped[str | None] = mapped_column(Text)

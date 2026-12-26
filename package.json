@@ -1,0 +1,17 @@
+{
+  "name": "kyungnam",
+  "private": true,
+  "scripts": {
+    "build": "npm --prefix frontend run build",
+    "start": "node scripts/start.mjs",
+    "start:frontend": "npm --prefix frontend run start",
+    "start:backend": "node scripts/backend.mjs",
+    "test:backend": "node scripts/backend.mjs -m unittest discover -s . -p test_*.py",
+    "db:migrate": "node scripts/backend.mjs migrate.py",
+    "test:neon": "node scripts/backend.mjs verify_neon.py"
+  },
+  "dependencies": {
+    "@neon/config": "^1.9.4",
+    "@neon/env": "^1.6.5"
+  }
+}

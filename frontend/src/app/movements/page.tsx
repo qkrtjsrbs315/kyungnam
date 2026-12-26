@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { SizeColumns } from "@/components/Bars";
+import FlowPanel from "@/components/FlowPanel";
 import { api, Brand, Client, ClientPrice, Movement, Product, productLabel, won } from "@/lib/api";
 
 export default function MovementsPage() {
@@ -104,7 +106,8 @@ export default function MovementsPage() {
         </div>
       )}
 
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 max-w-3xl">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+      <div className="min-w-0 bg-white border border-gray-200 rounded-2xl p-5">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
             <label className={labelCls}>구분</label>
@@ -191,6 +194,16 @@ export default function MovementsPage() {
           </button>
         </div>
       </div>
+      <section aria-label="사이즈별 현재 재고" className="min-w-0 rounded-2xl border border-gray-200 bg-white p-5">
+        <h2 className="mb-1 font-extrabold">사이즈별 현재 재고</h2>
+        {product ? <>
+          <p className="mb-3 text-sm text-gray-500">{productLabel(product)} · 합계 {product.variants.reduce((n, v) => n + v.stock, 0).toLocaleString()}개 — 막대를 누르면 사이즈가 선택됩니다.</p>
+          <SizeColumns label="사이즈별 현재 재고" color="#475569" selected={variantId} onSelect={setVariantId}
+            items={product.variants.map((v) => ({ id: String(v.id), size: v.size, value: v.stock, low: v.stock <= product.low_stock_threshold }))} />
+        </> : <p className="text-sm text-gray-500">브랜드와 제품을 선택하면 사이즈별 재고가 그래프로 표시됩니다.</p>}
+      </section>
+      </div>
+      <div className="mt-4"><FlowPanel refresh={products} /></div>
     </div>
   );
 }

@@ -1,0 +1,13 @@
+kyungnam/
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.env
+.env.*
+dev.db
+*.db
+serviceAccountKey.json
+test_*.py
+seed_demo.py

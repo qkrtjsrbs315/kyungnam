@@ -37,12 +37,14 @@ export function BarList({ label, items, color, selected, onSelect, full = false,
 }
 
 /** 사이즈별 세로 막대그래프. low 인 막대는 부족재고로 표시한다. */
-export function SizeColumns({ label, items, color, selected, onSelect }: {
+export function SizeColumns({ label, items, color, selected, onSelect, scaleMax }: {
   label: string; items: { id: string; size: string; value: number; low?: boolean }[]; color: string;
   selected?: string; onSelect?: (id: string) => void;
+  /** 여러 그래프를 나란히 비교할 때의 공통 최댓값. 범례는 바깥에서 한 번만 보여준다. */
+  scaleMax?: number;
 }) {
-  const max = Math.max(1, ...items.map((i) => i.value));
-  const hasLow = items.some((i) => i.low);
+  const max = scaleMax ?? Math.max(1, ...items.map((i) => i.value));
+  const hasLow = scaleMax === undefined && items.some((i) => i.low);
   return <div>
     {hasLow && <div className="mb-2 flex gap-4 text-xs text-gray-600">
       <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: color }} />충분</span>

@@ -4,17 +4,16 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BarList, SizeColumns } from "@/components/Bars";
 import { ChipGroup } from "@/components/Controls";
+import FrequentStock from "@/components/FrequentStock";
 import { productQuery } from "@/components/FlowPanel";
 import { FlowChart } from "@/components/MonthlyChart";
 import SalesTrend, { SALES_COLOR, shortWon } from "@/components/SalesTrend";
-import { api, GOODS_SIZES, kstDate, MOVE_LABEL, Movement, Overview, OverviewRow, Product, productLabel, won } from "@/lib/api";
+import { api, kstDate, MOVE_LABEL, Movement, Overview, OverviewRow, Product, productLabel, won } from "@/lib/api";
 import { periodLabel, periods, RANGES } from "@/lib/periods";
+import { brandOf, sizeOrder, stockOf } from "@/lib/stock";
 
 const STOCK_COLOR = "#475569";
-const brandOf = (p: Product) => p.brand?.name ?? "미지정";
-const stockOf = (p: Product) => p.variants.reduce((n, v) => n + v.stock, 0);
 const lowOf = (p: Product) => p.variants.filter((v) => v.stock <= p.low_stock_threshold);
-const sizeOrder = (size: string) => (GOODS_SIZES.includes(size) ? 1000 + GOODS_SIZES.indexOf(size) : Number(size) || 9999);
 const sum = <T,>(rows: T[], value: (row: T) => number) => rows.reduce((n, row) => n + value(row), 0);
 const net = (r: OverviewRow) => r.out_amount - r.return_amount;
 const count = (n: number) => `${n.toLocaleString()}개`;
@@ -171,6 +170,8 @@ export default function DashboardPage() {
             <span className="flex shrink-0 items-center gap-2 tabular-nums"><b>{v.size}</b><span className={`w-20 rounded-full py-1 text-center font-bold ${v.stock === 0 ? "bg-red-600 text-white" : "bg-red-50 text-red-700"}`}>{v.stock === 0 ? "품절" : `${v.stock} / ${v.product.low_stock_threshold}개`}</span></span>
           </li>)}</ul></Scroll> : <p className="text-sm text-gray-500">부족한 사이즈가 없습니다.</p>}
         </Card>
+
+        <div className="min-w-0 md:col-span-2 xl:col-span-3"><FrequentStock products={inBrand} selected={productId} onSelect={(p) => toggle(p.id)} /></div>
 
         <Card wide title="입출고 추이" note={`${rangeLabel} · 개`} href="/history">
           <FlowChart compact rows={trend} head={shownRange === "12m" ? "월" : "날짜"} empty="이 기간의 입출고 내역이 없습니다." /></Card>

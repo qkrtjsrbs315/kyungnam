@@ -156,6 +156,7 @@ DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require
 - **입고·출고 / 입출고 내역:** 상품을 고르면 그 상품의 사이즈별 입고·출고·반품·현재 재고와 기간별 추이를 보여준다
   (`GET /stats/flow?product_id=`, 한국시간 기준). 전체 상품 합계도 볼 수 있다.
 - **대시보드:** 매출·재고 지표와 그래프를 한 화면에 보여준다. `GET /stats/overview` 가 제품별 집계를 주고 브랜드·제품 필터는 화면에서 계산한다.
+- **제품·재고:** 제품×사이즈 재고 표와 그래프, 최근 30일 출고 기준 자주 나가는 제품의 남은 재고·예상 기간을 보여준다 (`lib/stock.ts`).
 - **홈페이지 미리보기·변경사항:** 제품·재고의 제품 등록·수정, 배너·회사정보, 홈페이지 상품·순서, 공지, 카탈로그를 저장하기 전에 바뀔 내용과 실제 홈페이지 화면을 확인한다.
   홈페이지(`NEXT_PUBLIC_HOMEPAGE_URL`)를 `?preview=<재고관리 주소>` 로 띄우고 `postMessage` 로 저장 전 데이터를 전달한다. 상품은 홈페이지 API 의
   `POST /api/admin/preview/product-groups` 가 저장 없이 계산하므로 `kyungnam_order` 를 먼저 배포한다. 허용할 재고관리 주소는 홈페이지 `src/lib/preview.ts` 에 있다.

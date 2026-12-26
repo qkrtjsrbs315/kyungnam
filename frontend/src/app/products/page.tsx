@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import FrequentStock from "@/components/FrequentStock";
+import StockBoard from "@/components/StockBoard";
 import ProductEditor from "@/components/ProductEditor";
 import { syncWebsiteProducts } from "@/lib/website";
 import {
@@ -11,14 +13,18 @@ import {
   productImageSrc,
   productLabel,
   uploadProductImage,
-  WORK_TYPE_LABEL,
 } from "@/lib/api";
 
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
-  const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Product | null>(null);
+  const detail = useRef<HTMLDivElement>(null);
+  function select(p: Product) {
+    setSelected(p);
+    // 상세는 긴 표 아래에 열리므로 보이는 곳으로 이동한다.
+    window.setTimeout(() => detail.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+  }
   // null: 새 제품 등록, undefined: 닫힘
   const [editing, setEditing] = useState<Product | null | undefined>(undefined);
   const [syncMessage, setSyncMessage] = useState("");
@@ -39,18 +45,6 @@ export default function ProductsPage() {
     api<Brand[]>("/brands").then(setBrands).catch(() => {});
   }, []);
   useEffect(load, [load]);
-
-  const filtered = useMemo(() => {
-    const q = query.toLowerCase();
-    return products.filter((p) =>
-      `${p.model ?? ""} ${p.name} ${p.color ?? ""} ${p.brand?.name ?? ""} ${p.item_type ?? ""}`
-        .toLowerCase()
-        .includes(q)
-    );
-  }, [products, query]);
-
-  const totalOf = (p: Product) => p.variants.reduce((a, v) => a + v.stock, 0);
-  const lowCount = (p: Product) => p.variants.filter((v) => v.stock <= p.low_stock_threshold).length;
 
   async function remove(p: Product) {
     if (!confirm(`'${productLabel(p)}' 제품을 삭제할까요?`)) return;
@@ -86,8 +80,6 @@ export default function ProductsPage() {
     }
   }
 
-  const input = "w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm bg-white";
-
   return (
     <div>
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
@@ -95,7 +87,7 @@ export default function ProductsPage() {
           <h1 className="text-2xl font-extrabold">제품·재고</h1>
           <p className="text-sm text-gray-500 mt-1">여기서 등록·수정한 제품은 홈페이지에도 자동 반영됩니다. 홈페이지 판매가격과 BEST 지정은 홈페이지 상품 관리에서 설정하세요.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2 text-sm">
           <a href="/website-products" className="rounded-lg border border-gray-200 bg-white font-bold px-4 py-2.5">홈페이지 상품 관리</a>
           <button onClick={exportExcel} className="rounded-lg border border-gray-200 bg-white font-bold px-4 py-2.5">
             📊 엑셀 다운로드
@@ -110,61 +102,13 @@ export default function ProductsPage() {
         <span>{syncing ? "홈페이지 상품 반영 중…" : syncMessage}</span>
         <button disabled={syncing} onClick={() => void syncWebsite()} className="rounded-lg border bg-white px-3 py-2 disabled:opacity-50">홈페이지 다시 반영</button>
       </div>
-      <div className="bg-white border border-gray-200 rounded-2xl p-5">
-        <input
-          className={`${input} mb-3`}
-          placeholder="모델명, 제품명, 브랜드, 색상 검색"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-gray-500">
-                <th className="py-2.5 px-2">구분</th>
-                <th className="py-2.5 px-2">제품</th>
-                <th className="py-2.5 px-2">브랜드</th>
-                <th className="py-2.5 px-2">색상</th>
-                <th className="py-2.5 px-2">용도</th>
-                <th className="py-2.5 px-2 text-right">총재고</th>
-                <th className="py-2.5 px-2">부족 사이즈</th>
-                <th className="py-2.5 px-2 text-right">관리</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((p) => (
-                <tr
-                  key={p.id}
-                  onClick={() => setSelected(p)}
-                  className="border-t border-gray-100 cursor-pointer hover:bg-gray-50"
-                >
-                  <td className="py-3 px-2">{p.category === "shoe" ? "신발" : "용품"}</td>
-                  <td className="py-3 px-2 font-bold">{productLabel(p)}</td>
-                  <td className="py-3 px-2">{p.brand?.name ?? "미지정"}</td>
-                  <td className="py-3 px-2">{p.color ?? "-"}</td>
-                  <td className="py-3 px-2">{p.work_type ? WORK_TYPE_LABEL[p.work_type] : "-"}</td>
-                  <td className="py-3 px-2 text-right tabular-nums">{totalOf(p).toLocaleString()}개</td>
-                  <td className="py-3 px-2">{lowCount(p)}개</td>
-                  <td className="py-1 px-2 text-right">
-                    <button type="button" className="min-h-10 rounded-lg border border-gray-200 bg-white px-3 text-xs font-bold hover:border-gray-400"
-                      onClick={(e) => { e.stopPropagation(); setEditing(p); }}>수정</button>
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="py-6 text-center text-gray-500">
-                    등록된 제품이 없습니다.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+      <div className="space-y-4">
+        <FrequentStock products={products} refresh={products} selected={selected?.id} onSelect={select} />
+        <StockBoard products={products} refresh={products} selected={selected?.id} onSelect={select} onEdit={setEditing} />
       </div>
 
       {selected && (
-        <div className="bg-white border border-gray-200 rounded-2xl p-5 mt-4">
+        <div ref={detail} className="bg-white border border-gray-200 rounded-2xl p-5 mt-4">
           <div className="flex items-center justify-between mb-2">
             <h3 className="font-extrabold text-lg">{productLabel(selected)}</h3>
             <div className="flex gap-2">

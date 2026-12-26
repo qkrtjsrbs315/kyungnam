@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import FlowPanel from "@/components/FlowPanel";
+import { useEffect, useMemo, useState } from "react";
+import FlowPanel, { FlowSelection } from "@/components/FlowPanel";
 import { api, Client, MOVE_LABEL, Movement, Product, won } from "@/lib/api";
 
 const TYPE_STYLE: Record<Movement["type"], string> = {
@@ -19,11 +19,21 @@ export default function HistoryPage() {
   const [editForm, setEditForm] = useState({ type: "in" as Movement["type"], variant_id: "", qty: 1, client_id: "", unit_price: "", memo: "" });
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(() => {
-    api<Movement[]>("/movements?limit=500").then(setMoves).catch(() => {});
+  const [product, setProduct] = useState<FlowSelection>(null);
+  const [version, setVersion] = useState(0);
+  const load = () => setVersion((v) => v + 1); // 내역을 바꾼 뒤 그래프와 목록을 함께 새로고침
+
+  useEffect(() => {
     api<Client[]>("/clients").then(setClients).catch(() => {});
   }, []);
-  useEffect(load, [load]);
+  useEffect(() => {
+    if (product === null) return; // 그래프에서 첫 상품이 정해질 때까지 대기
+    let cancelled = false;
+    api<Movement[]>(`/movements?limit=500${product === "all" ? "" : `&product_id=${product}`}`)
+      .then((rows) => { if (!cancelled) setMoves(rows); })
+      .catch((e: Error) => { if (!cancelled) { setMoves([]); alert(e.message); } });
+    return () => { cancelled = true; };
+  }, [product, version]);
 
   async function openEdit(m: Movement) {
     setEditing(m);
@@ -138,10 +148,10 @@ export default function HistoryPage() {
       </div>
 
       <div className="mb-4">
-        <FlowPanel type={filter} refresh={moves} />
+        <FlowPanel type={filter} refresh={version} selected={product} onSelect={setProduct} />
       </div>
       <div className="bg-white border border-gray-200 rounded-2xl p-5">
-        <h2 className="mb-3 font-extrabold">내역 <span className="text-sm font-normal text-gray-500">(최근 500건 중 {filtered.length}건)</span></h2>
+        <h2 className="mb-3 font-extrabold">내역 <span className="text-sm font-normal text-gray-500">({product === "all" ? "전체 상품" : "선택한 상품"} · {filtered.length}건{moves.length === 500 && ", 최근 500건까지 표시"})</span></h2>
         {filtered.length === 0 ? (
           <p className="text-sm text-gray-500">내역이 없습니다.</p>
         ) : (

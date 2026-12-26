@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { prepare } from "@/components/WebsiteImagesEditor";
-import { WEBSITE_API, websiteApi, websiteImage } from "@/lib/website";
+import ReviewChanges, { PreviewPage } from "@/components/HomepagePreview";
+import { Change, diffFields, diffItems } from "@/lib/changes";
+import { HOMEPAGE, homepageImage, WEBSITE_API, websiteApi } from "@/lib/website";
 
-const HOMEPAGE = "https://kyungnam-order.vercel.app";
 type Banner = { title: string; text: string; alt: string; to: string; image_url: string; mobile_image_url: string };
 type Feature = { title: string; ko: string; desc: string };
 type Site = { company: Record<string, string>; banners: Banner[]; features: Feature[] };
@@ -21,8 +22,18 @@ const input = "mt-1 w-full rounded-lg border border-gray-300 bg-white p-2.5 text
 const button = "rounded-lg border bg-white px-3 py-2 text-xs disabled:opacity-40";
 const card = "space-y-4 rounded-2xl border bg-white p-5";
 
-// 홈페이지에 포함된 기본 배너(/banners/...)는 홈페이지 주소에서 불러온다.
-const preview = (url: string) => (url.startsWith("/") && !url.startsWith("/api/") ? `${HOMEPAGE}${url}` : websiteImage(url));
+const PAGES: Record<Section, PreviewPage[]> = {
+  banners: [{ label: "첫 화면", path: "/" }],
+  company: [{ label: "하단 회사정보", path: "/", focus: "footer" }],
+  features: [{ label: "기능 소개", path: "/", focus: "features" }],
+};
+function changesOf(section: Section, saved: Site, site: Site): Change[] {
+  if (section === "company") return diffFields(saved.company, site.company, COMPANY_FIELDS.map(([key, label]) => ({ key, label })));
+  if (section === "features") return diffItems(saved.features, site.features,
+    [{ key: "title", label: "영문 제목" }, { key: "ko", label: "한글 제목" }, { key: "desc", label: "설명" }], "소개");
+  return diffItems(saved.banners, site.banners, [{ key: "title", label: "제목" }, { key: "text", label: "설명" }, { key: "to", label: "이동할 주소" },
+    { key: "alt", label: "이미지 설명" }, { key: "image_url", label: "PC용 이미지", image: true }, { key: "mobile_image_url", label: "모바일용 이미지", image: true }], "배너");
+}
 
 export default function WebsiteSettingsPage() {
   const [site, setSite] = useState<Site | null>(null);
@@ -92,11 +103,12 @@ export default function WebsiteSettingsPage() {
       return { ...s, banners };
     });
   }
-  const saveButton = (section: Section) => <div className="flex flex-wrap items-center gap-3">
+  const saveButton = (section: Section) => site && saved && <div className="space-y-3">
+    <ReviewChanges changes={changesOf(section, saved, site)} draft={{ site: { [section]: site[section] } }} pages={PAGES[section]}
+      onReset={() => setSite({ ...site, [section]: saved[section] })} />
     {active === section && error && <p role="alert" className="w-full rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     {active === section && message && <p role="status" className="w-full rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p>}
-    <button type="submit" className="rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40" disabled={!dirty(section)}>{busy === section ? "저장 중…" : "저장"}</button>
-    {dirty(section) && <span className="text-xs text-amber-700">저장하지 않은 변경 사항이 있습니다.</span>}</div>;
+    <button type="submit" className="rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40" disabled={!dirty(section)}>{busy === section ? "저장 중…" : "저장"}</button></div>;
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -116,7 +128,7 @@ export default function WebsiteSettingsPage() {
             <button type="button" className={`${button} text-red-600`} onClick={() => setSite({ ...site, banners: site.banners.filter((_, n) => n !== i) })}>삭제</button></div></div>
           <div className="grid gap-4 md:grid-cols-2">{([["image_url", "PC용 이미지"], ["mobile_image_url", "모바일용 이미지 (없으면 PC용 사용)"]] as const).map(([key, label]) => <div key={key} className="space-y-2 text-sm">
             <p>{label}</p>
-            {b[key] ? <img src={preview(b[key])} alt={`${i + 1}번 배너 ${label}`} className="h-40 w-full rounded border bg-white object-contain" /> : <div className="flex h-40 items-center justify-center rounded border border-dashed bg-white text-xs text-gray-400">이미지 없음</div>}
+            {b[key] ? <img src={homepageImage(b[key])} alt={`${i + 1}번 배너 ${label}`} className="h-40 w-full rounded border bg-white object-contain" /> : <div className="flex h-40 items-center justify-center rounded border border-dashed bg-white text-xs text-gray-400">이미지 없음</div>}
             <input type="file" aria-label={`${i + 1}번 배너 ${label} 업로드`} className="block max-w-full text-xs" accept="image/jpeg,image/png,image/webp" onChange={e => { const file = e.target.files?.[0]; if (file) void upload(i, key, file); e.target.value = ""; }} />
             {key === "mobile_image_url" && b[key] && <button type="button" className={button} onClick={() => setBanner(i, { mobile_image_url: "" })}>모바일 이미지 제거</button>}
           </div>)}</div>

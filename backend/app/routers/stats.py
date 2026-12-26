@@ -76,6 +76,7 @@ def flow(
     start: date,
     unit: Literal["daily", "monthly"] = "daily",
     end: date | None = None,
+    product_id: int | None = None,
     db: Session = Depends(get_db),
 ):
     """기간별·제품별·사이즈별 입고/출고/반품 수량. start/end 는 한국시간 날짜(양끝 포함)."""
@@ -83,6 +84,8 @@ def flow(
     filters = [day >= start.isoformat()]
     if end:
         filters.append(day <= end.isoformat())
+    if product_id is not None:
+        filters.append(Movement.variant_id.in_(select(Variant.id).where(Variant.product_id == product_id)))
     totals = [
         func.coalesce(func.sum(case((Movement.type == kind, Movement.qty), else_=0)), 0).label(f"{kind}_qty")
         for kind in ("in", "out", "return")

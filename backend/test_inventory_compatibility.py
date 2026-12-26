@@ -16,7 +16,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
 from app.models import Brand, Client, Product, Variant, Movement
-from app.routers import brands, products, stats
+from app.routers import brands, movements, products, stats
 
 
 class InventoryCompatibility(unittest.TestCase):
@@ -43,7 +43,7 @@ class InventoryCompatibility(unittest.TestCase):
             self.db.add(Movement(variant=v, qty=qty, type=kind, created_at=when))
         self.db.commit()
         app = FastAPI()
-        for router in [brands.router, products.router, stats.router]:
+        for router in [brands.router, movements.router, products.router, stats.router]:
             app.include_router(router)
         app.dependency_overrides[get_db] = lambda: self.db
         self.client = TestClient(app)
@@ -139,6 +139,13 @@ class InventoryCompatibility(unittest.TestCase):
         self.assertEqual(data["periods"][0], {"period": "2026-09-01", "in_qty": 0, "out_qty": 4, "return_qty": 0})
         self.assertEqual([(s["size"], s["out_qty"], s["return_qty"]) for s in data["sizes"]], [("250", 7, 0), ("260", 9, 2), ("M", 1, 0)])
         self.assertEqual([p["out_qty"] for p in data["products"]], [16, 1])
+        one = self.client.get(f"/stats/flow?start=2026-09-01&end=2026-09-30&product_id={self.product_id}").json()
+        self.assertEqual([(s["size"], s["out_qty"]) for s in one["sizes"]], [("250", 7), ("260", 9)])
+        self.assertEqual(sum(p["out_qty"] for p in one["periods"]), 16)
+        self.assertEqual([p["product_id"] for p in one["products"]], [self.product_id])
+        moves = self.client.get(f"/movements?product_id={self.product_id}").json()
+        self.assertEqual((len(moves), {m["product_id"] for m in moves}), (6, {self.product_id}))
+        self.assertEqual(len(self.client.get("/movements").json()), 7)
         monthly = self.client.get("/stats/flow?start=2026-08-01&unit=monthly").json()["periods"]
         self.assertEqual([(p["period"], p["out_qty"]) for p in monthly], [("2026-08", 50), ("2026-09", 17), ("2026-10", 60)])
 

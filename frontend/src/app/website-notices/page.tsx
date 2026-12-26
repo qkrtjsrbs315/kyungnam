@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import ReviewChanges from "@/components/HomepagePreview";
+import { diffFields, onOff } from "@/lib/changes";
+import { previewId } from "@/lib/homepagePreview";
 import { websiteApi, WebsiteNotice, WEBSITE_API } from "@/lib/website";
 
 const EMPTY = { title: "", content: "", is_pinned: false };
@@ -10,6 +13,7 @@ const button = "border rounded-lg px-4 py-2 bg-white disabled:opacity-50";
 export default function WebsiteNoticesPage() {
   const [notices, setNotices] = useState<WebsiteNotice[]>([]);
   const [form, setForm] = useState({ ...EMPTY });
+  const [original, setOriginal] = useState({ ...EMPTY }); // 수정을 시작할 때의 내용
   const [editing, setEditing] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -30,7 +34,8 @@ export default function WebsiteNoticesPage() {
 
   function edit(n?: WebsiteNotice) {
     setEditing(n?.id ?? null);
-    setForm(n ? { title: n.title, content: n.content, is_pinned: n.is_pinned } : { ...EMPTY });
+    const start = n ? { title: n.title, content: n.content, is_pinned: n.is_pinned } : { ...EMPTY };
+    setForm(start); setOriginal(start);
     setError(""); setMessage("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -43,7 +48,7 @@ export default function WebsiteNoticesPage() {
         method: editing === null ? "POST" : "PUT", body: JSON.stringify(form),
       });
       setMessage(editing === null ? "공지사항을 등록했습니다." : "공지사항을 수정했습니다.");
-      setEditing(null); setForm({ ...EMPTY }); await load();
+      setEditing(null); setForm({ ...EMPTY }); setOriginal({ ...EMPTY }); await load();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -52,7 +57,7 @@ export default function WebsiteNoticesPage() {
     setBusy(true); setError(""); setMessage("");
     try {
       await websiteApi(`/notices/${n.id}`, { method: "DELETE" });
-      if (editing === n.id) { setEditing(null); setForm({ ...EMPTY }); }
+      if (editing === n.id) { setEditing(null); setForm({ ...EMPTY }); setOriginal({ ...EMPTY }); }
       setNotices(all => all.filter(x => x.id !== n.id)); setMessage("공지사항을 삭제했습니다.");
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
@@ -70,6 +75,9 @@ export default function WebsiteNoticesPage() {
         <label className="block">제목<input required maxLength={300} className={input} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} /></label>
         <label className="block">내용<textarea rows={10} className={input} value={form.content} onChange={e => setForm({ ...form, content: e.target.value })} /></label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.is_pinned} onChange={e => setForm({ ...form, is_pinned: e.target.checked })} /> 상단 고정 (공지 뱃지 표시)</label>
+        <ReviewChanges draft={{ notice: { ...form, id: editing } }} onReset={() => setForm(original)}
+          changes={diffFields(original, form, [{ key: "title", label: "제목" }, { key: "content", label: "내용" }, { key: "is_pinned", label: "상단 고정", text: onOff }])}
+          pages={[{ label: "공지 내용", path: `/notice/${previewId(editing)}` }, { label: "공지 목록", path: "/notice" }]} />
         <div className="flex gap-2">
           <button type="submit" className="bg-gray-900 text-white rounded-lg px-5 py-2">{busy ? "저장 중…" : editing === null ? "등록" : "수정 저장"}</button>
           {editing !== null && <button type="button" className={button} onClick={() => edit()}>취소</button>}

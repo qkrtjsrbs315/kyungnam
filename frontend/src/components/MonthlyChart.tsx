@@ -48,15 +48,17 @@ export default function MonthlyChart({ rows }: { rows: MonthlyRow[] }) {
 }
 
 /** 기간별 입고·출고·반품 막대그래프. only 를 주면 해당 구분만 표시한다. */
-export function FlowChart({ rows, head, empty, only }: {
+export function FlowChart({ rows, head, empty, only, sizes = false }: {
   rows: (FlowTotals & { label: string })[]; head: string; empty: string; only?: keyof FlowTotals;
+  /** 사이즈별 그래프: 모든 항목의 이름을 표시하고 표는 바깥에서 따로 보여준다. */
+  sizes?: boolean;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   // 좁은 화면에서 가로로 넘칠 때는 가장 최근 기간부터 보여준다.
-  useEffect(() => { scroller.current?.scrollTo({ left: scroller.current.scrollWidth }); }, [rows.length]);
+  useEffect(() => { scroller.current?.scrollTo({ left: sizes ? 0 : scroller.current.scrollWidth }); }, [rows.length, sizes]);
   const series = SERIES.filter((s) => !only || s.key === only);
-  const labelEvery = Math.ceil(rows.length / 12);
+  const labelEvery = sizes ? 1 : Math.ceil(rows.length / 12);
   const maxVal = Math.max(0, ...rows.flatMap((m) => series.map((s) => m[s.key])));
   const { yMax, tickVals } = niceScale(maxVal);
 
@@ -76,7 +78,7 @@ export function FlowChart({ rows, head, empty, only }: {
         ))}
       </div>
 
-      <div ref={scroller} className="overflow-x-auto pt-2"><div style={{ minWidth: rows.length > 12 ? rows.length * 20 + 48 : undefined }}>
+      <div ref={scroller} className="overflow-x-auto pt-2"><div style={{ minWidth: sizes ? rows.length * 30 + 48 : rows.length > 12 ? rows.length * 20 + 48 : undefined }}>
       <div className="flex">
         {/* y축 눈금 */}
         <div className="sticky left-0 z-[1] w-12 shrink-0 bg-white pr-2 text-right" style={{ height: CHART_HEIGHT }}>
@@ -172,7 +174,7 @@ export function FlowChart({ rows, head, empty, only }: {
       </div></div>
 
       {/* 표 뷰 (접근성: 색 대비 보완) */}
-      <details className="mt-4">
+      {!sizes && <details className="mt-4">
         <summary className="text-xs font-bold text-gray-500 cursor-pointer select-none">표로 보기</summary>
         <div className="overflow-x-auto mt-2">
           <table className="w-full text-xs min-w-[480px]">
@@ -198,7 +200,7 @@ export function FlowChart({ rows, head, empty, only }: {
             </tbody>
           </table>
         </div>
-      </details>
+      </details>}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { getToken } from "./auth";
 
 export const WEBSITE_API = process.env.NEXT_PUBLIC_WEBSITE_API_URL ?? "https://kyungnam-order-api.vercel.app";
+export const HOMEPAGE = process.env.NEXT_PUBLIC_HOMEPAGE_URL ?? "https://kyungnam-order.vercel.app";
 export type WebsiteProduct = {
   id: number; name: string; inventory_product_id: number | null;
   description: string; price: number; categories: string[]; subcategory: string;
@@ -60,6 +61,11 @@ export async function websiteApi<T>(path: string, init?: RequestInit): Promise<T
 
 export function websiteImage(url: string) {
   return url.startsWith("/api/images/") ? `${WEBSITE_API}${url}` : url;
+}
+
+/** 홈페이지에 포함된 기본 이미지(/banners/...)는 홈페이지 주소에서 불러온다. */
+export function homepageImage(url: string) {
+  return url.startsWith("/") && !url.startsWith("/api/") ? `${HOMEPAGE}${url}` : websiteImage(url);
 }
 
 export function syncWebsiteProducts() {

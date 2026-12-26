@@ -169,9 +169,9 @@ export default function ClientsPage() {
             {visible.length === 0 ? (
               <p className="text-sm text-gray-500">{clients.length === 0 ? "등록된 거래처가 없습니다." : "검색 결과가 없습니다."}</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div role="region" aria-label="거래처 목록" tabIndex={0} className="max-h-[60dvh] overflow-auto">
                 <table className="w-full text-sm">
-                  <thead>
+                  <thead className="sticky top-0 z-[1] bg-white shadow-[0_1px_0_#f3f4f6]">
                     <tr className="text-left text-xs text-gray-500">
                       <th className="py-2.5 px-2">거래처</th>
                       <th className="py-2.5 px-2">연락처</th>

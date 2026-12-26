@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { SizeColumns } from "@/components/Bars";
-import FlowPanel from "@/components/FlowPanel";
+import FlowPanel, { FlowSelection } from "@/components/FlowPanel";
 import { api, Brand, Client, ClientPrice, Movement, Product, productLabel, won } from "@/lib/api";
 
 export default function MovementsPage() {
@@ -13,6 +13,7 @@ export default function MovementsPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [type, setType] = useState<"in" | "out" | "return">("in");
   const [productId, setProductId] = useState("");
+  const [flowProduct, setFlowProduct] = useState<FlowSelection>(null);
   const [variantId, setVariantId] = useState("");
   const [qty, setQty] = useState(1);
   const [clientId, setClientId] = useState("");
@@ -131,6 +132,7 @@ export default function MovementsPage() {
             <label className={labelCls}>제품명</label>
             <select aria-label="제품명" className={input} value={productId} disabled={!brandId} onChange={(e) => {
               setProductId(e.target.value); setVariantId(""); setUnitPrice("");
+              if (e.target.value) setFlowProduct(Number(e.target.value)); // 아래 그래프도 같은 상품으로
             }}>
               <option value="">{!brandId ? "브랜드를 먼저 선택하세요" : filteredProducts.length ? "제품 선택" : "등록된 제품이 없습니다"}</option>
               {filteredProducts.map((p) => (
@@ -203,7 +205,7 @@ export default function MovementsPage() {
         </> : <p className="text-sm text-gray-500">브랜드와 제품을 선택하면 사이즈별 재고가 그래프로 표시됩니다.</p>}
       </section>
       </div>
-      <div className="mt-4"><FlowPanel refresh={products} /></div>
+      <div className="mt-4"><FlowPanel refresh={products} selected={flowProduct} onSelect={setFlowProduct} /></div>
     </div>
   );
 }

@@ -25,9 +25,12 @@ def _to_out(m: Movement) -> MovementOut:
 
 
 @router.get("", response_model=list[MovementOut])
-def list_movements(limit: int = 200, db: Session = Depends(get_db)):
+def list_movements(limit: int = 200, product_id: int | None = None, db: Session = Depends(get_db)):
+    query = select(Movement)
+    if product_id is not None:
+        query = query.join(Movement.variant).where(Variant.product_id == product_id)
     rows = db.scalars(
-        select(Movement)
+        query
         .options(
             selectinload(Movement.variant).selectinload(Variant.product),
             selectinload(Movement.client),

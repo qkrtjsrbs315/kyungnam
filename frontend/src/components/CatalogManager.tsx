@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from 'react';
+import ReviewChanges from '@/components/HomepagePreview';
+import { diffFields } from '@/lib/changes';
 import { websiteApi, websiteImage } from '@/lib/website';
 
 type Kind = 'catalog' | 'certificate';
@@ -12,6 +14,7 @@ const input = 'w-full rounded-lg border border-gray-300 bg-white p-3';
 export default function CatalogManager({kind,label,title,description,href}:{kind:Kind;label:string;title:string;description:string;href:string}) {
   const [items,setItems] = useState<Catalog[]>([]);
   const [form,setForm] = useState({...empty});
+  const [original,setOriginal] = useState({...empty}); // 수정을 시작할 때의 내용
   const [id,setId] = useState<number|null>(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -36,13 +39,13 @@ export default function CatalogManager({kind,label,title,description,href}:{kind
     try {
       if(!form.file_url && !form.image_url) throw new Error(`${label} 파일이나 원본 주소를 입력해 주세요.`);
       await websiteApi(id===null?'/catalogs':`/catalogs/${id}`,{method:id===null?'POST':'PUT',body:JSON.stringify({...form,kind})});
-      setId(null);setForm({...empty});await load();setMessage(`${label} 내용을 홈페이지에 반영했습니다.`);
+      setId(null);setForm({...empty});setOriginal({...empty});await load();setMessage(`${label} 내용을 홈페이지에 반영했습니다.`);
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
   async function remove(item:Catalog) {
     if(!window.confirm(`'${item.title}' 자료를 삭제할까요?`))return;
     setBusy(true);setError('');
-    try {await websiteApi(`/catalogs/${item.id}`,{method:'DELETE'});if(id===item.id){setId(null);setForm({...empty});}await load();}
+    try {await websiteApi(`/catalogs/${item.id}`,{method:'DELETE'});if(id===item.id){setId(null);setForm({...empty});setOriginal({...empty});}await load();}
     catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
   return <div className="space-y-6"><div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-extrabold">{title}</h1><a href={href} target="_blank" rel="noreferrer" className="rounded-lg border bg-white px-4 py-2">홈페이지 보기</a></div>
@@ -55,9 +58,12 @@ export default function CatalogManager({kind,label,title,description,href}:{kind
       <label className="block">미리보기 이미지 주소<input className={input} value={form.image_url} onChange={e=>setForm({...form,image_url:e.target.value})}/></label>
       {form.image_url&&<img src={websiteImage(form.image_url)} alt={`${label} 미리보기`} className="max-h-64 max-w-full object-contain"/>}
       <label className="block">정렬 순서<input type="number" className={input} value={form.sort_order} onChange={e=>setForm({...form,sort_order:Number(e.target.value)})}/></label>
-      <div className="flex gap-3"><button className="rounded-lg bg-black px-5 py-3 text-white" type="submit">{busy?'처리 중…':'저장'}</button><button type="button" className="rounded-lg border px-5 py-3" onClick={()=>{setId(null);setForm({...empty});}}>초기화</button></div>
+      {/* 홈페이지에 인증서 화면이 없어 인증서는 변경사항만 표시한다. */}
+      <ReviewChanges draft={{catalog:{...form,id}}} onReset={()=>setForm(original)} pages={kind==='catalog'?[{label:'카탈로그',path:'/catalog'}]:[]}
+        changes={diffFields(original,form,[{key:'title',label:'제목'},{key:'file_url',label:'원본 파일 주소'},{key:'image_url',label:'미리보기 이미지',image:true},{key:'sort_order',label:'정렬 순서'}])}/>
+      <div className="flex gap-3"><button className="rounded-lg bg-black px-5 py-3 text-white" type="submit">{busy?'처리 중…':'저장'}</button><button type="button" className="rounded-lg border px-5 py-3" onClick={()=>{setId(null);setForm({...empty});setOriginal({...empty});}}>초기화</button></div>
     </fieldset></form>
-    <div className="grid gap-4 md:grid-cols-2">{items.map(item=><article key={item.id} className="rounded-xl border bg-white p-5"><h2 className="font-bold">{item.title}</h2><div className="mt-4 flex flex-wrap gap-3 text-sm"><a href={websiteImage(item.file_url||item.image_url)} target="_blank" rel="noreferrer" className="underline">원본 보기</a><button disabled={busy} onClick={()=>{setId(item.id);setForm({...item});window.scrollTo({top:0,behavior:'smooth'});}}>수정</button><button disabled={busy} onClick={()=>void remove(item)} className="text-red-600">삭제</button></div></article>)}</div>
+    <div className="grid gap-4 md:grid-cols-2">{items.map(item=><article key={item.id} className="rounded-xl border bg-white p-5"><h2 className="font-bold">{item.title}</h2><div className="mt-4 flex flex-wrap gap-3 text-sm"><a href={websiteImage(item.file_url||item.image_url)} target="_blank" rel="noreferrer" className="underline">원본 보기</a><button disabled={busy} onClick={()=>{setId(item.id);setForm({...item});setOriginal({...item});window.scrollTo({top:0,behavior:'smooth'});}}>수정</button><button disabled={busy} onClick={()=>void remove(item)} className="text-red-600">삭제</button></div></article>)}</div>
     {!items.length&&<p className="text-sm text-gray-500">등록된 {label} 자료가 없습니다.</p>}
   </div>;
 }

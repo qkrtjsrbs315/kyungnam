@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import ReviewChanges from "@/components/HomepagePreview";
 import { websiteApi, websiteImage, WebsiteProduct } from "@/lib/website";
 import { moveItem, useDragSort } from "@/lib/useDragSort";
 
@@ -10,8 +11,14 @@ const button = "min-h-10 rounded-lg border bg-white px-4 py-2 text-sm font-bold 
 export default function ProductOrder({ kind, products, onClose, onSaved }: {
   kind: "sort" | "best"; products: WebsiteProduct[]; onClose: () => void; onSaved: () => void;
 }) {
-  const [items, setItems] = useState(() => kind === "sort" ? products : products.filter(p => p.is_best)
+  const [original] = useState(() => kind === "sort" ? products : products.filter(p => p.is_best)
     .sort((a, b) => (a.best_rank ?? Infinity) - (b.best_rank ?? Infinity) || a.id - b.id));
+  const [items, setItems] = useState(original);
+  const unit = kind === "sort" ? "번째" : "위";
+  const changes = items.flatMap((p, i) => {
+    const before = original.indexOf(p);
+    return before === i ? [] : [{ label: p.name, before: `${before + 1}${unit}`, after: `${i + 1}${unit}` }];
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sort = useDragSort(items.length, (from, to) => setItems(list => moveItem(list, from, to)));
@@ -31,6 +38,8 @@ export default function ProductOrder({ kind, products, onClose, onSaved }: {
         <button type="button" className="min-h-10 rounded-lg bg-gray-900 px-5 text-sm font-bold text-white disabled:opacity-50" disabled={busy || !items.length} onClick={() => void save()}>{busy ? "저장 중…" : "순서 저장"}</button></div>
     </div>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+    {items.length > 0 && <ReviewChanges changes={changes} draft={{ order: { kind, ids: items.map(p => p.id) } }} onReset={() => setItems(original)} onSave={() => void save()}
+      pages={[{ label: kind === "sort" ? "상품 목록" : "BEST 목록", path: `/products?cat=${kind === "sort" ? "all" : "best"}` }, { label: "첫 화면", path: "/" }]} />}
     {!items.length && <p className="text-sm text-gray-500">표시할 상품이 없습니다.</p>}
     <ol className="space-y-1.5">{items.map((p, i) => <li key={p.id} {...sort.itemProps(i)} className={`flex items-center gap-3 rounded-lg border bg-white p-2 ${sort.itemClass(i)}`}>
       <button {...sort.handleProps(i, p.name)} className="h-11 w-11 shrink-0 cursor-grab rounded bg-gray-100 text-lg active:cursor-grabbing">⠿</button>

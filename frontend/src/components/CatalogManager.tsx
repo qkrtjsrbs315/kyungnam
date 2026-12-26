@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from 'react';
+import { ImageDropzone } from '@/components/Controls';
 import ReviewChanges from '@/components/HomepagePreview';
 import { diffFields } from '@/lib/changes';
 import { websiteApi, websiteImage } from '@/lib/website';
@@ -53,10 +54,11 @@ export default function CatalogManager({kind,label,title,description,href}:{kind
     {error&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{error}</p>}{message&&<p role="status" className="rounded-lg bg-green-50 p-3 text-green-800">{message}</p>}
     <form onSubmit={save} className="rounded-2xl border bg-white p-5"><fieldset disabled={busy} className="space-y-4"><h2 className="font-bold">{id===null?`새 ${label} 등록`:`${label} 수정`}</h2>
       <label className="block">제목<input required className={input} value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label>
-      <label className="block">{label} 파일 (JPG·PNG·WEBP·PDF, 최대 4MB)<input className="mt-2 block max-w-full" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const file=e.target.files?.[0];if(file)void upload(file);e.target.value='';}}/></label>
+      <ImageDropzone label={`${label} 파일 ${form.file_url||form.image_url?'바꾸기':'올리기'}`} hint="JPG·PNG·WEBP·PDF(최대 4MB)를 끌어다 놓거나, 눌러서 파일 탐색기를 여세요"
+        accept="image/jpeg,image/png,image/webp,application/pdf" onFiles={([file])=>void upload(file)}>
+        {form.image_url&&<img src={websiteImage(form.image_url)} alt={`${label} 미리보기`} draggable={false} className="max-h-64 max-w-full object-contain"/>}</ImageDropzone>
       <label className="block">원본 파일 주소<input className={input} value={form.file_url} onChange={e=>setForm({...form,file_url:e.target.value})}/></label>
       <label className="block">미리보기 이미지 주소<input className={input} value={form.image_url} onChange={e=>setForm({...form,image_url:e.target.value})}/></label>
-      {form.image_url&&<img src={websiteImage(form.image_url)} alt={`${label} 미리보기`} className="max-h-64 max-w-full object-contain"/>}
       <label className="block">정렬 순서<input type="number" className={input} value={form.sort_order} onChange={e=>setForm({...form,sort_order:Number(e.target.value)})}/></label>
       {/* 홈페이지에 인증서 화면이 없어 인증서는 변경사항만 표시한다. */}
       <ReviewChanges draft={{catalog:{...form,id}}} onReset={()=>setForm(original)} pages={kind==='catalog'?[{label:'카탈로그',path:'/catalog'}]:[]}

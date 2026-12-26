@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ImageDropzone } from "@/components/Controls";
 import StockBoard from "@/components/StockBoard";
 import ProductEditor from "@/components/ProductEditor";
 import { syncWebsiteProducts } from "@/lib/website";
@@ -134,28 +135,13 @@ export default function ProductsPage() {
             </p>
           )}
           <div className="mb-3" />
-          <div className="flex items-end gap-3 mb-4">
-            {productImageSrc(selected) && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={productImageSrc(selected)!}
-                alt={selected.name}
-                className="max-h-40 rounded-xl border border-gray-200"
-              />
-            )}
-            <label className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-bold cursor-pointer hover:bg-gray-50">
-              {productImageSrc(selected) ? "이미지 변경" : "이미지 업로드"}
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) changeImage(selected, f);
-                  e.target.value = "";
-                }}
-              />
-            </label>
+          <div className="mb-4 max-w-sm">
+            <ImageDropzone label={productImageSrc(selected) ? "이미지 바꾸기" : "이미지 올리기"} onFiles={([f]) => void changeImage(selected, f)}>
+              {productImageSrc(selected) && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={productImageSrc(selected)!} alt={selected.name} draggable={false} className="max-h-40 rounded-lg" />
+              )}
+            </ImageDropzone>
           </div>
           <div className="overflow-x-auto">
             <table className="min-w-[640px] w-full text-sm text-center">

@@ -97,24 +97,29 @@ export function SizePicker({ sizes, value, onChange }: { sizes: string[]; value:
   </div>;
 }
 
-/** 이미지 파일을 끌어다 놓거나 눌러서 선택하는 영역 */
-export function ImageDropzone({ label, hint, multiple = false, onFiles, children }: {
-  label: string; hint?: string; multiple?: boolean; onFiles: (files: File[]) => void; children?: React.ReactNode;
+/** 파일 탐색기에서 끌어다 놓거나, 눌러서 파일 탐색기를 열어 고르는 업로드 영역 */
+export function ImageDropzone({ label, name = label, hint, accept = "image/*", multiple = false, onFiles, children }: {
+  label: string; name?: string; hint?: string; accept?: string; multiple?: boolean; onFiles: (files: File[]) => void; children?: React.ReactNode;
 }) {
   const [over, setOver] = useState(false);
-  const accept = (list: FileList | null) => {
-    const files = Array.from(list ?? []).filter(f => f.type.startsWith("image/"));
+  const types = accept.split(",");
+  const pick = (list: FileList | null) => {
+    const files = Array.from(list ?? []).filter(f => types.some(t => (t.endsWith("/*") ? f.type.startsWith(t.slice(0, -1)) : f.type === t)));
     if (files.length) onFiles(multiple ? files : files.slice(0, 1));
-    else if (list?.length) alert("이미지 파일을 선택해주세요.");
+    else if (list?.length) alert(accept === "image/*" ? "이미지 파일을 선택해주세요." : `${types.map(t => t.split("/")[1].replace("jpeg", "jpg").toUpperCase()).join("·")} 파일을 선택해주세요.`);
   };
   return <label
     onDragOver={e => { e.preventDefault(); setOver(true); }}
     onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
-    onDrop={e => { e.preventDefault(); setOver(false); accept(e.dataTransfer.files); }}
+    onDrop={e => {
+      e.preventDefault(); setOver(false);
+      // 업로드나 저장 중에는 바깥 fieldset 이 입력을 잠근다. 놓기도 똑같이 막는다.
+      if (!e.currentTarget.querySelector("input")?.matches(":disabled")) pick(e.dataTransfer.files);
+    }}
     className={`flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-4 text-center text-sm focus-within:border-gray-900 ${over ? "border-gray-900 bg-gray-100" : "border-gray-300 bg-gray-50 hover:border-gray-400"}`}>
     {children}
-    <span className="font-bold">{label}</span>
-    <span className="text-xs text-gray-500">{hint ?? "여기로 끌어다 놓거나 눌러서 선택하세요"}</span>
-    <input type="file" aria-label={label} className="sr-only" accept="image/*" multiple={multiple} onChange={e => { accept(e.target.files); e.target.value = ""; }} />
+    <span className="font-bold">{over ? "여기에 놓으세요" : label}</span>
+    <span className="text-xs text-gray-500">{hint ?? "파일을 끌어다 놓거나, 눌러서 파일 탐색기를 여세요"}</span>
+    <input type="file" aria-label={name} className="sr-only" accept={accept} multiple={multiple} onChange={e => { pick(e.target.files); e.target.value = ""; }} />
   </label>;
 }

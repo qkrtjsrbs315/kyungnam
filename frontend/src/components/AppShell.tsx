@@ -23,6 +23,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setReady(true);
   }, [pathname, isLogin]);
 
+  // 업로드 영역을 살짝 벗어나 파일을 놓아도 브라우저가 그 파일을 열어 작성 중인 내용이 사라지지 않게 한다.
+  useEffect(() => {
+    const block = (e: DragEvent) => {
+      if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", block);
+    window.addEventListener("drop", block);
+    return () => { window.removeEventListener("dragover", block); window.removeEventListener("drop", block); };
+  }, []);
+
   if (isLogin) return <>{children}</>;
   if (!ready) return null;
 

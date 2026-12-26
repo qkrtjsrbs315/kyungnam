@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ImageDropzone } from "@/components/Controls";
 import { prepare } from "@/components/WebsiteImagesEditor";
 import ReviewChanges, { PreviewPage } from "@/components/HomepagePreview";
 import { Change, diffFields, diffItems } from "@/lib/changes";
@@ -128,8 +129,8 @@ export default function WebsiteSettingsPage() {
             <button type="button" className={`${button} text-red-600`} onClick={() => setSite({ ...site, banners: site.banners.filter((_, n) => n !== i) })}>삭제</button></div></div>
           <div className="grid gap-4 md:grid-cols-2">{([["image_url", "PC용 이미지"], ["mobile_image_url", "모바일용 이미지 (없으면 PC용 사용)"]] as const).map(([key, label]) => <div key={key} className="space-y-2 text-sm">
             <p>{label}</p>
-            {b[key] ? <img src={homepageImage(b[key])} alt={`${i + 1}번 배너 ${label}`} className="h-40 w-full rounded border bg-white object-contain" /> : <div className="flex h-40 items-center justify-center rounded border border-dashed bg-white text-xs text-gray-400">이미지 없음</div>}
-            <input type="file" aria-label={`${i + 1}번 배너 ${label} 업로드`} className="block max-w-full text-xs" accept="image/jpeg,image/png,image/webp" onChange={e => { const file = e.target.files?.[0]; if (file) void upload(i, key, file); e.target.value = ""; }} />
+            <ImageDropzone label={b[key] ? "이미지 바꾸기" : "이미지 올리기"} name={`${i + 1}번 배너 ${label} 업로드`} accept="image/jpeg,image/png,image/webp" onFiles={([file]) => void upload(i, key, file)}>
+              {b[key] && <img src={homepageImage(b[key])} alt={`${i + 1}번 배너 ${label}`} draggable={false} className="h-40 w-full rounded object-contain" />}</ImageDropzone>
             {key === "mobile_image_url" && b[key] && <button type="button" className={button} onClick={() => setBanner(i, { mobile_image_url: "" })}>모바일 이미지 제거</button>}
           </div>)}</div>
           <div className="grid gap-3 text-sm md:grid-cols-2">

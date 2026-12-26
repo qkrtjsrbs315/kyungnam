@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import FrequentStock from "@/components/FrequentStock";
 import StockBoard from "@/components/StockBoard";
 import ProductEditor from "@/components/ProductEditor";
 import { syncWebsiteProducts } from "@/lib/website";
@@ -32,8 +31,8 @@ export default function ProductsPage() {
   const syncWebsite = useCallback(async () => {
     setSyncing(true);
     try {
-      const result = await syncWebsiteProducts();
-      setSyncMessage(`홈페이지 반영 완료 · 재고 제품 ${result.total}개 연결`);
+      await syncWebsiteProducts();
+      setSyncMessage("");
     } catch (e) {
       setSyncMessage(`재고 저장은 유지됩니다. 홈페이지 반영을 다시 시도해주세요: ${(e as Error).message}`);
     } finally { setSyncing(false); }
@@ -82,15 +81,13 @@ export default function ProductsPage() {
 
   return (
     <div>
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold">제품·재고</h1>
-          <p className="text-sm text-gray-500 mt-1">여기서 등록·수정한 제품은 홈페이지에도 자동 반영됩니다. 홈페이지 판매가격과 BEST 지정은 홈페이지 상품 관리에서 설정하세요.</p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2 text-sm">
-          <a href="/website-products" className="rounded-lg border border-gray-200 bg-white font-bold px-4 py-2.5">홈페이지 상품 관리</a>
           <button onClick={exportExcel} className="rounded-lg border border-gray-200 bg-white font-bold px-4 py-2.5">
-            📊 엑셀 다운로드
+            엑셀 다운로드
           </button>
           <button onClick={() => setEditing(null)} className="rounded-lg bg-gray-900 text-white font-bold px-4 py-2.5">
             + 제품 등록
@@ -98,12 +95,12 @@ export default function ProductsPage() {
         </div>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-3 text-sm" role="status">
-        <span>{syncing ? "홈페이지 상품 반영 중…" : syncMessage}</span>
-        <button disabled={syncing} onClick={() => void syncWebsite()} className="rounded-lg border bg-white px-3 py-2 disabled:opacity-50">홈페이지 다시 반영</button>
-      </div>
+      {/* 자동 반영이 실패했을 때만 알린다. */}
+      {syncMessage && <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+        <span>{syncMessage}</span>
+        <button disabled={syncing} onClick={() => void syncWebsite()} className="rounded-lg border bg-white px-3 py-2 font-bold disabled:opacity-50">{syncing ? "반영 중…" : "다시 반영"}</button>
+      </div>}
       <div className="space-y-4">
-        <FrequentStock products={products} refresh={products} selected={selected?.id} onSelect={select} />
         <StockBoard products={products} refresh={products} selected={selected?.id} onSelect={select} onEdit={setEditing} />
       </div>
 

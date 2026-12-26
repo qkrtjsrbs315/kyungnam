@@ -59,6 +59,7 @@ export default function DashboardPage() {
   const [brand, setBrand] = useState("");
   const [productId, setProductId] = useState<number | null>(null);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "sales", desc: true });
+  const [more, setMore] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => { api<Product[]>("/products").then(setProducts).catch((e: Error) => setError(e.message)); }, []);
@@ -128,41 +129,27 @@ export default function DashboardPage() {
 
   return <div>
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <div><h1 className="text-2xl font-extrabold">대시보드</h1>
-        <p className="mt-1 text-sm text-gray-500">매출과 남은 재고를 한눈에 봅니다. 그래프의 제품을 누르면 그 제품만 모아 볼 수 있습니다.</p></div>
-      <div className="flex gap-2"><Link href="/movements" className="rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-bold">입고·출고 등록</Link>
-        <Link href="/products" className="rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-bold text-white">제품·재고</Link></div>
+      <h1 className="text-2xl font-extrabold">대시보드</h1>
+      <Link href="/movements" className="rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-bold text-white">입고·출고 등록</Link>
     </div>
     <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
       <ChipGroup label="기간" options={RANGES} value={range} onChange={setRange} />
       {brands.length > 1 && <ChipGroup label="브랜드" options={[["", "전체 브랜드"], ...brands.map((b) => [b, b] as const)]} value={brand} onChange={(b) => { setBrand(b); setProductId(null); }} />}
-      <select aria-label="제품" className="min-h-10 max-w-full rounded-lg border border-gray-200 bg-white px-3 text-sm font-bold sm:max-w-72" value={productId ?? ""} onChange={(e) => setProductId(e.target.value ? Number(e.target.value) : null)}>
-        <option value="">전체 제품 ({inBrand.length})</option>
-        {[...inBrand].sort((a, b) => productLabel(a).localeCompare(productLabel(b), "ko")).map((p) => <option key={p.id} value={p.id}>{productLabel(p)}{p.color ? ` (${p.color})` : ""}</option>)}
-      </select>
       {filtered && <button type="button" className="min-h-10 text-sm font-bold underline underline-offset-4" onClick={() => { setBrand(""); setProductId(null); }}>전체 보기</button>}
     </div>
     {error && <p role="alert" className="mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">대시보드를 불러오지 못했습니다: {error}</p>}
     {!products || !data ? !error && <p role="status" className="text-sm text-gray-500">불러오는 중…</p> : <div className={data.range !== range ? "opacity-50" : ""}>
-      <div aria-label="핵심 지표" role="group" className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4 2xl:grid-cols-8">
+      <div aria-label="핵심 지표" role="group" className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Kpi href="/sales" label={`${rangeLabel} 순매출`} value={`${shortWon(sales)}원`} title={won(sales)} now={sales} before={sum(previous, net)} sub={sum(previous, net) ? compare : "출고액 − 반품액"} />
-        <Kpi href="/sales" label="오늘 순매출" value={`${shortWon(sum(today, net))}원`} title={won(sum(today, net))} sub={`오늘 출고 ${count(sum(today, (r) => r.out_qty))} · 입고 ${count(sum(today, (r) => r.in_qty))}`} />
         <Kpi href="/history" label={`${rangeLabel} 출고`} value={count(out)} now={out} before={sum(previous, (r) => r.out_qty)} sub={sum(previous, (r) => r.out_qty) ? compare : "이전 기간 내역 없음"} />
-        <Kpi href="/history" label="반품률" value={out ? `${((returned / out) * 100).toFixed(1)}%` : "-"} sub={`${rangeLabel} 반품 ${count(returned)}`} />
         <Kpi href="/products" label="남은 재고" value={count(stock)} sub={`제품 ${chosen.length}종`} />
-        <Kpi href="/products" label="재고 금액" value={`${shortWon(sum(chosen, (p) => stockOf(p) * (p.base_price ?? 0)))}원`} sub={noPrice ? `대리점가 기준 · 미입력 ${noPrice}종 제외` : "대리점가 기준"} />
-        <Kpi href="/products" label="부족 사이즈" value={`${low.length.toLocaleString()}건`} bad={low.length > 0} sub="부족재고 기준 이하" />
-        <Kpi href="/products" label="품절 사이즈" value={`${soldOut.toLocaleString()}건`} bad={soldOut > 0} sub="남은 재고 0개" />
+        <Kpi href="/products" label="부족 사이즈" value={`${low.length.toLocaleString()}건`} bad={low.length > 0} sub={soldOut ? `품절 ${soldOut.toLocaleString()}건 포함` : "품절 없음"} />
       </div>
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        <Card title="매출 추이" note={`${rangeLabel} · 원`} href="/sales">
+        <Card wide title="매출 추이" note={`${rangeLabel} · 원`} href="/sales">
           <SalesTrend rows={trend} head={shownRange === "12m" ? "월" : "날짜"} />
           {unpriced > 0 && <p className="mt-2 text-xs text-amber-800">단가가 없는 출고 {count(unpriced)}는 매출에서 빠졌습니다.</p>}
-        </Card>
-        <Card title="제품별 남은 재고" note="⚠ 부족 사이즈 있음" href="/products">
-          {table.length ? <Scroll label="제품별 남은 재고"><BarList full label="제품별 남은 재고" color={STOCK_COLOR} selected={productId} onSelect={toggle}
-            items={bars((r) => r.stock).map((r) => ({ id: r.product.id, name: r.name, note: r.product.color ?? undefined, value: r.stock, low: r.low > 0 }))} /></Scroll> : empty}
         </Card>
         <Card title="부족·품절 사이즈" note={`${low.length}건`} href="/products" link="재고 채우기">
           {low.length ? <Scroll label="부족·품절 사이즈"><ul className="divide-y divide-gray-100 text-xs">{low.map((v) => <li key={v.id} className="flex items-center justify-between gap-2 py-2">
@@ -172,7 +159,25 @@ export default function DashboardPage() {
         </Card>
 
         <div className="min-w-0 md:col-span-2 xl:col-span-3"><FrequentStock products={inBrand} selected={productId} onSelect={(p) => toggle(p.id)} /></div>
+      </div>
 
+      <button type="button" aria-expanded={more} className="my-3 min-h-11 w-full rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-600 hover:border-gray-400" onClick={() => setMore(!more)}>{more ? "간단히 보기 ▲" : "그래프 더 보기 ▼"}</button>
+      {more && <><div className="mb-3">
+      <select aria-label="제품" className="min-h-10 max-w-full rounded-lg border border-gray-200 bg-white px-3 text-sm font-bold sm:max-w-72" value={productId ?? ""} onChange={(e) => setProductId(e.target.value ? Number(e.target.value) : null)}>
+        <option value="">전체 제품 ({inBrand.length})</option>
+        {[...inBrand].sort((a, b) => productLabel(a).localeCompare(productLabel(b), "ko")).map((p) => <option key={p.id} value={p.id}>{productLabel(p)}{p.color ? ` (${p.color})` : ""}</option>)}
+      </select>
+      </div>
+      <div aria-label="추가 지표" role="group" className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Kpi href="/sales" label="오늘 순매출" value={`${shortWon(sum(today, net))}원`} title={won(sum(today, net))} sub={`오늘 출고 ${count(sum(today, (r) => r.out_qty))} · 입고 ${count(sum(today, (r) => r.in_qty))}`} />
+        <Kpi href="/history" label="반품률" value={out ? `${((returned / out) * 100).toFixed(1)}%` : "-"} sub={`${rangeLabel} 반품 ${count(returned)}`} />
+        <Kpi href="/products" label="재고 금액" value={`${shortWon(sum(chosen, (p) => stockOf(p) * (p.base_price ?? 0)))}원`} sub={noPrice ? `대리점가 기준 · 미입력 ${noPrice}종 제외` : "대리점가 기준"} />
+      </div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <Card title="제품별 남은 재고" note="⚠ 부족 사이즈 있음" href="/products">
+          {table.length ? <Scroll label="제품별 남은 재고"><BarList full label="제품별 남은 재고" color={STOCK_COLOR} selected={productId} onSelect={toggle}
+            items={bars((r) => r.stock).map((r) => ({ id: r.product.id, name: r.name, note: r.product.color ?? undefined, value: r.stock, low: r.low > 0 }))} /></Scroll> : empty}
+        </Card>
         <Card wide title="입출고 추이" note={`${rangeLabel} · 개`} href="/history">
           <FlowChart compact rows={trend} head={shownRange === "12m" ? "월" : "날짜"} empty="이 기간의 입출고 내역이 없습니다." /></Card>
         <Card title="거래처별 순매출" note={rangeLabel} href="/clients">
@@ -201,6 +206,7 @@ export default function DashboardPage() {
               <span className="text-gray-500">{m.client?.name ?? m.memo ?? "거래처 없음"} · {new Date(m.created_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></div>
             <b className={`shrink-0 tabular-nums ${m.type === "out" ? "text-red-600" : "text-emerald-700"}`}>{MOVE_LABEL[m.type]} {m.type === "out" ? "−" : "+"}{m.qty.toLocaleString()}</b></div>)}</div> : empty}</Card>
       </div>
+      </>}
     </div>}
   </div>;
 }

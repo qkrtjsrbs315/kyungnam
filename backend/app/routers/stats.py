@@ -2,14 +2,15 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import case, func, select
+from sqlalchemy import BigInteger, case, cast, func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import Brand, Client, Movement, Product, Variant, size_order
 from ..brand_names import brand_name
 from ..schemas import (
-    ClientProductRow, ClientSalesRow, DashboardOut, FlowOut, FlowPeriod, FlowProduct, FlowSize, MonthlyRow, OutboundRow, SalesRow,
+    ClientProductRow, ClientSalesRow, DashboardOut, FlowOut, FlowPeriod, FlowProduct, FlowSize, MonthlyRow, OutboundRow,
+    OverviewClient, OverviewOut, OverviewPeriod, OverviewRow, SalesRow,
 )
 
 router = APIRouter(prefix="/stats", tags=["stats"])
@@ -113,6 +114,65 @@ def flow(
         periods=[FlowPeriod(**r) for r in periods],
         products=[FlowProduct(**r) for r in products],
         sizes=sorted((FlowSize(**r) for r in sizes), key=lambda r: size_order(r.size)),
+    )
+
+
+def _year_before(day: date) -> date:
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:  # 2월 29일
+        return day.replace(year=day.year - 1, day=28)
+
+
+@router.get("/overview", response_model=OverviewOut)
+def overview(start: date, end: date, unit: Literal["daily", "monthly"] = "daily", db: Session = Depends(get_db)):
+    """대시보드 집계. 브랜드·제품 필터는 화면에서 바로 바꿀 수 있도록 제품별로 나눠 돌려준다."""
+    if end < start:
+        raise HTTPException(422, "조회 기간을 확인해주세요.")
+    day = _period_expr(db, "daily")
+    amount = func.coalesce(cast(Movement.qty, BigInteger) * Movement.unit_price, 0)
+
+    def total(condition, value):
+        return func.coalesce(func.sum(case((condition, value), else_=0)), 0)
+
+    is_out, is_return = Movement.type == "out", Movement.type == "return"
+    columns = [
+        Variant.product_id,
+        total(Movement.type == "in", Movement.qty).label("in_qty"), total(is_out, Movement.qty).label("out_qty"),
+        total(is_return, Movement.qty).label("return_qty"),
+        total(is_out, amount).label("out_amount"), total(is_return, amount).label("return_amount"),
+        total(is_out & Movement.unit_price.is_(None), Movement.qty).label("unpriced_qty"),
+    ]
+
+    def between(first: date, last: date):
+        return day >= first.isoformat(), day <= last.isoformat()
+
+    def by_product(first: date, last: date):
+        return db.execute(select(*columns).join(Variant, Movement.variant_id == Variant.id)
+                          .where(*between(first, last)).group_by(Variant.product_id)).mappings()
+
+    if unit == "monthly":
+        previous = _year_before(start), _year_before(end)
+    else:
+        length = end - start + timedelta(days=1)
+        previous = start - length, end - length
+    today = datetime.now(timezone(timedelta(hours=9))).date()
+    period = _period_expr(db, unit).label("period")
+    periods = db.execute(select(period, *columns).join(Variant, Movement.variant_id == Variant.id)
+                         .where(*between(start, end)).group_by("period", Variant.product_id).order_by("period")).mappings()
+    clients = db.execute(
+        select(Client.id.label("client_id"), func.coalesce(Client.name, "거래처 미지정").label("client_name"), Variant.product_id,
+               total(is_out, Movement.qty).label("out_qty"),
+               (total(is_out, amount) - total(is_return, amount)).label("sales_amount"))
+        .join(Variant, Movement.variant_id == Variant.id).outerjoin(Client, Movement.client_id == Client.id)
+        .where(*between(start, end), Movement.type.in_(["out", "return"]))
+        .group_by(Client.id, Client.name, Variant.product_id)
+    ).mappings()
+    return OverviewOut(
+        periods=[OverviewPeriod(**r) for r in periods],
+        previous=[OverviewRow(**r) for r in by_product(*previous)],
+        today=[OverviewRow(**r) for r in by_product(today, today)],
+        clients=[OverviewClient(**r) for r in clients],
     )
 
 

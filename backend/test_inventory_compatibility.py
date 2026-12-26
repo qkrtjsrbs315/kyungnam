@@ -134,6 +134,25 @@ class InventoryCompatibility(unittest.TestCase):
         self.assertEqual(self.client.post("/products", json={**body, "sizes": ["M"]}).status_code, 422)
         self.assertEqual(self.client.post("/products", json={**body, "sizes": []}).status_code, 422)
 
+    def test_overview_for_dashboard(self):
+        variant = self.db.get(Product, self.product_id).variants[0]
+        client = Client(name="○○건설")
+        for qty, kind, price in [(10, "out", 30000), (2, "return", 30000)]:
+            self.db.add(Movement(variant=variant, qty=qty, type=kind, unit_price=price, client=client, created_at=datetime(2026, 9, 20)))
+        self.db.commit()
+        data = self.client.get("/stats/overview?start=2026-09-01&end=2026-09-30").json()
+        mine = [r for r in data["periods"] if r["product_id"] == self.product_id]
+        self.assertEqual([r["period"] for r in mine], ["2026-09-01", "2026-09-10", "2026-09-11", "2026-09-12", "2026-09-20"])
+        self.assertEqual({k: sum(r[k] for r in mine) for k in ("out_qty", "return_qty", "out_amount", "return_amount", "unpriced_qty")},
+                         {"out_qty": 26, "return_qty": 4, "out_amount": 300000, "return_amount": 60000, "unpriced_qty": 16})
+        self.assertEqual([(r["product_id"], r["out_qty"]) for r in data["previous"]], [(self.product_id, 50)])  # 8/2 ~ 8/31
+        self.assertEqual([(c["out_qty"], c["sales_amount"]) for c in data["clients"] if c["client_name"] == "○○건설"], [(10, 240000)])
+        self.assertEqual(sum(c["out_qty"] for c in data["clients"] if c["client_id"] is None), 17)
+        monthly = self.client.get("/stats/overview?start=2026-08-01&end=2026-10-31&unit=monthly").json()
+        self.assertEqual([r["period"] for r in monthly["periods"] if r["product_id"] == self.product_id], ["2026-08", "2026-09", "2026-10"])
+        self.assertEqual(self.client.get("/stats/overview?start=2028-02-29&end=2028-02-29&unit=monthly").status_code, 200)
+        self.assertEqual(self.client.get("/stats/overview?start=2026-09-02&end=2026-09-01").status_code, 422)
+
     def test_flow_totals(self):
         data = self.client.get("/stats/flow?start=2026-09-01&end=2026-09-30").json()
         self.assertEqual(data["periods"][0], {"period": "2026-09-01", "in_qty": 0, "out_qty": 4, "return_qty": 0})

@@ -13,7 +13,7 @@ export const SERIES = [
 const CHART_HEIGHT = 220;
 
 /** y축 스케일: 1/2/5 × 10^n 단위의 깔끔한 눈금 값들과 상한 */
-function niceScale(max: number): { yMax: number; tickVals: number[] } {
+export function niceScale(max: number): { yMax: number; tickVals: number[] } {
   const rough = Math.max(max, 1) / 5;
   const pow = Math.pow(10, Math.floor(Math.log10(Math.max(rough, 1))));
   const step = [1, 2, 5, 10].map((m) => m * pow).find((s) => s >= rough) ?? 10 * pow;
@@ -48,17 +48,20 @@ export default function MonthlyChart({ rows }: { rows: MonthlyRow[] }) {
 }
 
 /** 기간별 입고·출고·반품 막대그래프. only 를 주면 해당 구분만 표시한다. */
-export function FlowChart({ rows, head, empty, only, sizes = false }: {
+export function FlowChart({ rows, head, empty, only, sizes = false, compact = false }: {
   rows: (FlowTotals & { label: string })[]; head: string; empty: string; only?: keyof FlowTotals;
   /** 사이즈별 그래프: 모든 항목의 이름을 표시하고 표는 바깥에서 따로 보여준다. */
   sizes?: boolean;
+  /** 대시보드 카드용: 낮고 촘촘하게 그린다. */
+  compact?: boolean;
 }) {
+  const height = compact ? 170 : CHART_HEIGHT;
   const [hover, setHover] = useState<number | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   // 좁은 화면에서 가로로 넘칠 때는 가장 최근 기간부터 보여준다.
   useEffect(() => { scroller.current?.scrollTo({ left: sizes ? 0 : scroller.current.scrollWidth }); }, [rows.length, sizes]);
   const series = SERIES.filter((s) => !only || s.key === only);
-  const labelEvery = sizes ? 1 : Math.ceil(rows.length / 12);
+  const labelEvery = sizes ? 1 : Math.ceil(rows.length / (compact ? 10 : 12));
   const maxVal = Math.max(0, ...rows.flatMap((m) => series.map((s) => m[s.key])));
   const { yMax, tickVals } = niceScale(maxVal);
 
@@ -78,15 +81,15 @@ export function FlowChart({ rows, head, empty, only, sizes = false }: {
         ))}
       </div>
 
-      <div ref={scroller} className="overflow-x-auto pt-2"><div style={{ minWidth: sizes ? rows.length * 30 + 48 : rows.length > 12 ? rows.length * 20 + 48 : undefined }}>
+      <div ref={scroller} className="overflow-x-auto pt-2"><div style={{ minWidth: sizes ? rows.length * 30 + 48 : rows.length > 12 ? rows.length * (compact ? 12 : 20) + 48 : undefined }}>
       <div className="flex">
         {/* y축 눈금 */}
-        <div className="sticky left-0 z-[1] w-12 shrink-0 bg-white pr-2 text-right" style={{ height: CHART_HEIGHT }}>
+        <div className="sticky left-0 z-[1] w-12 shrink-0 bg-white pr-2 text-right" style={{ height }}>
           {tickVals.map((v) => (
             <span
               key={v}
               className="absolute right-2 -translate-y-1/2 text-[11px] text-[#898781] tabular-nums"
-              style={{ top: CHART_HEIGHT * (1 - v / yMax) }}
+              style={{ top: height * (1 - v / yMax) }}
             >
               {v.toLocaleString()}
             </span>
@@ -97,13 +100,13 @@ export function FlowChart({ rows, head, empty, only, sizes = false }: {
         </div>
 
         {/* 차트 영역 */}
-        <div className="relative flex-1" style={{ height: CHART_HEIGHT }}>
+        <div className="relative flex-1" style={{ height }}>
           {/* 그리드라인 (헤어라인) */}
           {tickVals.map((v) => (
             <div
               key={v}
               className="absolute inset-x-0 h-px bg-[#e1e0d9]"
-              style={{ top: CHART_HEIGHT * (1 - v / yMax) }}
+              style={{ top: height * (1 - v / yMax) }}
             />
           ))}
           {/* 베이스라인 */}
@@ -127,7 +130,7 @@ export function FlowChart({ rows, head, empty, only, sizes = false }: {
               >
                 {series.map((s) => {
                   const v = m[s.key];
-                  const h = Math.round((v / yMax) * CHART_HEIGHT);
+                  const h = Math.round((v / yMax) * height);
                   return (
                     <div
                       key={s.key}

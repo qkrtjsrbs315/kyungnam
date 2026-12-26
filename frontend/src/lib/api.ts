@@ -35,11 +35,15 @@ export type Movement = {
   product_name: string | null;
   product_model: string | null;
 };
-export type Dashboard = {
-  total_stock: number;
-  product_count: number;
-  low_stock_count: number;
-  today_movements: number;
+export type OverviewRow = {
+  product_id: number; in_qty: number; out_qty: number; return_qty: number;
+  out_amount: number; return_amount: number; unpriced_qty: number;
+};
+export type Overview = {
+  periods: (OverviewRow & { period: string })[];
+  previous: OverviewRow[];
+  today: OverviewRow[];
+  clients: { client_id: number | null; client_name: string; product_id: number; out_qty: number; sales_amount: number }[];
 };
 export type OutboundRow = {
   brand_name: string | null;

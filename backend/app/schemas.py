@@ -225,6 +225,34 @@ class FlowOut(BaseModel):
     sizes: list[FlowSize]
 
 
+class OverviewRow(FlowTotals):
+    """대시보드용 제품별 집계. 금액은 단가가 기록된 건만 합산한다."""
+
+    product_id: int
+    out_amount: int
+    return_amount: int
+    unpriced_qty: int  # 단가가 없어 매출에서 빠진 출고 수량
+
+
+class OverviewPeriod(OverviewRow):
+    period: str
+
+
+class OverviewClient(BaseModel):
+    client_id: int | None
+    client_name: str
+    product_id: int
+    out_qty: int
+    sales_amount: int  # 출고액 - 반품액
+
+
+class OverviewOut(BaseModel):
+    periods: list[OverviewPeriod]
+    previous: list[OverviewRow]  # 바로 앞의 같은 길이 기간
+    today: list[OverviewRow]
+    clients: list[OverviewClient]
+
+
 class ClientProductRow(BaseModel):
     """거래처가 가져간 제품·사이즈별 수량"""
 

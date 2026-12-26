@@ -1,7 +1,8 @@
 "use client";
 
 import { Dispatch, SetStateAction, useEffect, useState } from "react";
-import { api, Flow, FlowTotals, GOODS_SIZES, kstDate, Movement, Product, productLabel } from "@/lib/api";
+import { api, Flow, FlowTotals, GOODS_SIZES, Movement, Product, productLabel } from "@/lib/api";
+import { periodLabel, periods, RANGES } from "@/lib/periods";
 import { BarList } from "./Bars";
 import { ChipGroup } from "./Controls";
 import { FlowChart, SERIES } from "./MonthlyChart";
@@ -13,7 +14,6 @@ export type FlowSelection = number | NameGroup | "all" | null;
 export const productQuery = (selected: FlowSelection) =>
   (typeof selected === "number" ? [selected] : selected && selected !== "all" ? selected.ids : []).map((id) => `&product_id=${id}`).join("");
 
-const RANGES = [["7", "7일"], ["30", "30일"], ["12m", "12개월"]] as const;
 const KEY = { in: "in_qty", out: "out_qty", return: "return_qty" } as const;
 const ZERO: FlowTotals = { in_qty: 0, out_qty: 0, return_qty: 0 };
 const sizeOrder = (size: string) => (GOODS_SIZES.includes(size) ? GOODS_SIZES.indexOf(size) : Number(size) || 9999);
@@ -21,14 +21,6 @@ const korean = (a: string, b: string) => a.localeCompare(b, "ko", { numeric: tru
 const brandOf = (p: Product) => p.brand?.name ?? "미지정";
 const moved = (t: FlowTotals) => t.in_qty + t.out_qty + t.return_qty;
 
-function periods(range: string): string[] {
-  if (range === "12m") {
-    const [year, month] = kstDate().split("-").map(Number);
-    return Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(year, month - 12 + i, 1)).toISOString().slice(0, 7));
-  }
-  const days = Number(range);
-  return Array.from({ length: days }, (_, i) => kstDate(new Date(Date.now() - (days - 1 - i) * 86400000)));
-}
 const flowUrl = (range: string) =>
   range === "12m" ? `/stats/flow?unit=monthly&start=${periods(range)[0]}-01` : `/stats/flow?unit=daily&start=${periods(range)[0]}`;
 
@@ -88,7 +80,7 @@ export default function FlowPanel({ type = "all", refresh, selected, onSelect }:
   const byPeriod = new Map(shown?.flow.periods.map((p) => [p.period, p]));
   const periodRows = periods(shown?.range ?? range).map((period) => ({
     ...(byPeriod.get(period) ?? ZERO),
-    label: period.length === 7 ? period.slice(2).replace("-", ".") : `${Number(period.slice(5, 7))}/${Number(period.slice(8))}`,
+    label: periodLabel(period),
   }));
   const bySize = new Map(shown?.flow.sizes.map((s) => [s.size, s]));
   const stock = new Map<string, number>();

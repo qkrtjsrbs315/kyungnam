@@ -5,32 +5,34 @@ import { useState } from "react";
 const COLLAPSED = 8;
 
 /** 이름이 긴 항목을 비교하는 가로 막대그래프 (많은 순). onSelect 를 주면 막대를 눌러 고를 수 있다. */
-export function BarList({ label, items, color, selected, onSelect }: {
-  label: string; items: { id: number; name: string; note?: string; value: number }[]; color: string;
+export function BarList({ label, items, color, selected, onSelect, full = false, format = (value) => `${value.toLocaleString()}개` }: {
+  label: string; items: { id: number; name: string; note?: string; value: number; low?: boolean }[]; color: string;
   selected?: number | null; onSelect?: (id: number) => void;
+  /** 스크롤되는 칸에 넣을 때: 접지 않고, 0인 항목도 넘겨준 순서 그대로 모두 보여준다. */
+  full?: boolean; format?: (value: number) => string;
 }) {
   const [all, setAll] = useState(false);
-  const sorted = items.filter((i) => i.value > 0).sort((a, b) => b.value - a.value);
-  const max = sorted[0]?.value ?? 1;
+  const sorted = full ? items : items.filter((i) => i.value > 0).sort((a, b) => b.value - a.value);
+  const max = Math.max(1, ...sorted.map((i) => i.value));
   if (!sorted.length) return <p className="text-sm text-gray-500">표시할 내역이 없습니다.</p>;
   return <div>
     <ul aria-label={label} className="space-y-1">
-      {(all ? sorted : sorted.slice(0, COLLAPSED)).map((item) => {
+      {(all || full ? sorted : sorted.slice(0, COLLAPSED)).map((item) => {
         const body = <>
           <span className="flex justify-between gap-3 text-xs">
             <span className="truncate"><b>{item.name}</b>{item.note && <span className="ml-1.5 text-gray-500">{item.note}</span>}</span>
-            <b className="shrink-0 tabular-nums">{item.value.toLocaleString()}개</b>
+            <b className="shrink-0 tabular-nums">{item.low && <span className="mr-1 text-red-600">⚠</span>}{format(item.value)}</b>
           </span>
-          <span className="mt-1 block h-3 rounded-r-[4px] transition-opacity group-hover:opacity-80" style={{ width: `${Math.max(1, (item.value / max) * 100)}%`, background: color }} />
+          <span className="mt-1 block h-3 rounded-r-[4px] transition-opacity group-hover:opacity-80" style={{ width: item.value > 0 ? `${Math.max(1, (item.value / max) * 100)}%` : 2, background: color }} />
         </>;
-        const cls = `group block w-full rounded-lg px-2 py-1.5 text-left ${selected === item.id ? "bg-gray-100 ring-1 ring-gray-900" : ""}`;
-        const title = `${item.name} ${item.note ?? ""} ${item.value.toLocaleString()}개`;
+        const cls = `group block w-full rounded-lg px-2 py-1.5 text-left ${selected === item.id ? "bg-gray-100 ring-1 ring-inset ring-gray-900" : ""}`;
+        const title = `${item.name} ${item.note ?? ""} ${format(item.value)}${item.low ? " (부족 사이즈 있음)" : ""}`;
         return <li key={item.id}>{onSelect
           ? <button type="button" title={title} aria-pressed={selected === item.id} className={`${cls} hover:bg-gray-50`} onClick={() => onSelect(item.id)}>{body}</button>
           : <div title={title} className={cls}>{body}</div>}</li>;
       })}
     </ul>
-    {sorted.length > COLLAPSED && <button type="button" className="mt-2 px-2 text-xs font-bold underline underline-offset-2" onClick={() => setAll(!all)}>{all ? "접기" : `나머지 ${sorted.length - COLLAPSED}종 더 보기`}</button>}
+    {!full && sorted.length > COLLAPSED && <button type="button" className="mt-2 px-2 text-xs font-bold underline underline-offset-2" onClick={() => setAll(!all)}>{all ? "접기" : `나머지 ${sorted.length - COLLAPSED}종 더 보기`}</button>}
   </div>;
 }
 

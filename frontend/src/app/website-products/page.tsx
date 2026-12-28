@@ -12,7 +12,7 @@ import { websiteApi, websiteImage, WebsiteProduct, WEBSITE_CATEGORIES, WEBSITE_S
 
 const empty = (): Omit<WebsiteProduct, "id"> => ({ name: "", inventory_product_id: null, description: "", price: 0,
   categories: [], subcategory: "", image_url: "", image_urls: [], detail_image_urls: [], display_sizes: [], store_url: "", is_active: true,
-  is_best: false, best_rank: null, is_new: false, sort_order: 0 });
+  is_best: false, best_rank: null, is_new: false, sort_order: 0, sales_count: 0, review_count: 0 });
 const FIELDS: Parameters<typeof diffFields<Omit<WebsiteProduct, "id">>>[2] = [
   { key: "inventory_product_id", label: "연결한 재고 제품", text: (v: number | null) => (v ? `제품 #${v}` : "") },
   { key: "name", label: "상품명" }, { key: "price", label: "판매가격", text: won }, { key: "categories", label: "분류", text: categoryNames },
@@ -20,6 +20,7 @@ const FIELDS: Parameters<typeof diffFields<Omit<WebsiteProduct, "id">>>[2] = [
   { key: "description", label: "상품 설명" }, { key: "store_url", label: "스마트스토어 구매 링크" },
   { key: "image_url", label: "대표 이미지", image: true }, { key: "image_urls", label: "촬영 사진", image: true }, { key: "detail_image_urls", label: "상세설명 이미지", image: true },
   { key: "is_active", label: "홈페이지 공개", text: onOff }, { key: "is_best", label: "BEST", text: onOff }, { key: "is_new", label: "NEW", text: onOff },
+  { key: "sales_count", label: "판매량", text: (v: number) => `${v ?? 0}개` }, { key: "review_count", label: "리뷰 수", text: (v: number) => `${v ?? 0}개` },
 ];
 const input = "w-full border border-gray-300 rounded-lg p-2.5 bg-white";
 const button = "border rounded-lg px-4 py-2 bg-white disabled:opacity-50";
@@ -62,7 +63,7 @@ export default function WebsiteProductsPage() {
   function edit(p?: WebsiteProduct) {
     setOrdering(null);
     setEditing(p?.id ?? null);
-    const start = p ? { ...p, detail_image_urls: p.detail_image_urls ?? [], display_sizes: p.display_sizes ?? [], best_rank: p.best_rank ?? null } : empty();
+    const start = p ? { ...p, detail_image_urls: p.detail_image_urls ?? [], display_sizes: p.display_sizes ?? [], best_rank: p.best_rank ?? null, sales_count: p.sales_count ?? 0, review_count: p.review_count ?? 0 } : empty();
     setForm(start); setOriginal(start);
     setError(""); setMessage("");
     // 수정 폼은 긴 목록 위에 열리므로 화면 맨 위로 이동한다.
@@ -148,6 +149,10 @@ export default function WebsiteProductsPage() {
         <WebsiteImagesEditor value={form} onChange={images => setForm(f => ({...f, ...images}))} onBusy={setBusy} onError={setError} />
         <div className="flex flex-wrap gap-5">{([['is_active', '홈페이지 공개'], ['is_best', 'BEST'], ['is_new', 'NEW']] as const).map(([key, label]) =>
           <Switch key={key} label={label} checked={form[key]} onChange={v => setForm(f => ({ ...f, [key]: v }))} />)}</div>
+        <div className="grid gap-3 sm:grid-cols-2">{([["sales_count", "판매량 (판매인기순)"], ["review_count", "리뷰 수 (리뷰많은순)"]] as const).map(([key, label]) =>
+          <label key={key} className="block">{label}<input type="number" min={0} inputMode="numeric" className={input} value={form[key] ?? 0}
+            onChange={e => setForm(f => ({ ...f, [key]: Math.max(0, Math.floor(Number(e.target.value) || 0)) }))} /></label>)}</div>
+        <p className="text-xs text-gray-500">판매량과 리뷰 수는 스마트스토어 숫자를 넣으면 홈페이지 정렬에 쓰입니다. 색상별 숫자는 합산됩니다.</p>
         <p className="text-xs text-gray-500">상품 순서와 BEST 순위는 목록 위의 순서 바꾸기 버튼에서 끌어서 정합니다.</p>
         <ReviewChanges changes={diffFields(original, form, FIELDS)} draft={{ product: { ...form, id: editing } }} onReset={() => setForm(original)}
           pages={[{ label: "상품 상세", path: `/products/${previewId(editing)}` }, { label: "상품 목록", path: "/products?cat=all" }, { label: "첫 화면", path: "/" }]}

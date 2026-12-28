@@ -12,6 +12,8 @@ export type WebsiteProduct = {
   /** 재고관리에 등록된 사이즈 (서버가 계산, 읽기 전용) */
   available_sizes?: string[];
   best_rank: number | null;
+  /** 홈페이지 정렬용: 판매인기순·리뷰많은순 (스마트스토어 기준 숫자 입력) */
+  sales_count: number; review_count: number;
   is_active: boolean; is_best: boolean; is_new: boolean; sort_order: number;
 };
 export type WebsiteNotice = {

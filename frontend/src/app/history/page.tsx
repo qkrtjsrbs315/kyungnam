@@ -10,6 +10,8 @@ const TYPE_STYLE: Record<Movement["type"], string> = {
   return: "bg-blue-50 text-blue-700",
 };
 
+const PAGE = 500;
+
 export default function HistoryPage() {
   const [moves, setMoves] = useState<Movement[]>([]);
   const [filter, setFilter] = useState<"all" | Movement["type"]>("all");
@@ -19,7 +21,10 @@ export default function HistoryPage() {
   const [editForm, setEditForm] = useState({ type: "in" as Movement["type"], variant_id: "", qty: 1, client_id: "", unit_price: "", memo: "" });
   const [saving, setSaving] = useState(false);
 
-  const [product, setProduct] = useState<FlowSelection>(null);
+  // 처음에는 모든 상품의 내역을 보여준다. 그래프에서 상품을 고르면 그 상품만 본다.
+  const [product, setProduct] = useState<FlowSelection>("all");
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [version, setVersion] = useState(0);
   const load = () => setVersion((v) => v + 1); // 내역을 바꾼 뒤 그래프와 목록을 함께 새로고침
 
@@ -27,13 +32,28 @@ export default function HistoryPage() {
     api<Client[]>("/clients").then(setClients).catch(() => {});
   }, []);
   useEffect(() => {
-    if (product === null) return; // 그래프에서 첫 상품이 정해질 때까지 대기
+    if (product === null) return;
     let cancelled = false;
-    api<Movement[]>(`/movements?limit=500${productQuery(product)}`)
-      .then((rows) => { if (!cancelled) setMoves(rows); })
-      .catch((e: Error) => { if (!cancelled) { setMoves([]); alert(e.message); } });
+    api<Movement[]>(`/movements?limit=${PAGE}${productQuery(product)}`)
+      .then((rows) => { if (!cancelled) { setMoves(rows); setHasOlder(rows.length === PAGE); } })
+      .catch((e: Error) => { if (!cancelled) { setMoves([]); setHasOlder(false); alert(e.message); } });
     return () => { cancelled = true; };
   }, [product, version]);
+
+  async function loadOlder() {
+    const last = moves[moves.length - 1];
+    if (!last || product === null) return;
+    setLoadingOlder(true);
+    try {
+      const rows = await api<Movement[]>(`/movements?limit=${PAGE}&before_id=${last.id}${productQuery(product)}`);
+      setMoves((prev) => { const seen = new Set(prev.map((m) => m.id)); return [...prev, ...rows.filter((m) => !seen.has(m.id))]; });
+      setHasOlder(rows.length === PAGE);
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setLoadingOlder(false);
+    }
+  }
 
   async function openEdit(m: Movement) {
     setEditing(m);
@@ -151,7 +171,7 @@ export default function HistoryPage() {
         <FlowPanel type={filter} refresh={version} selected={product} onSelect={setProduct} />
       </div>
       <div className="bg-white border border-gray-200 rounded-2xl p-5">
-        <h2 className="mb-3 font-extrabold">내역 <span className="text-sm font-normal text-gray-500">({product === "all" ? "전체 상품" : "선택한 상품"} · {filtered.length}건{moves.length === 500 && ", 최근 500건까지 표시"})</span></h2>
+        <h2 className="mb-3 font-extrabold">내역 <span className="text-sm font-normal text-gray-500">({product === "all" ? "전체 상품" : "선택한 상품"} · {filtered.length.toLocaleString()}건{hasOlder && " · 더 오래된 내역은 아래 버튼으로"})</span></h2>
         {filtered.length === 0 ? (
           <p className="text-sm text-gray-500">내역이 없습니다.</p>
         ) : (
@@ -205,6 +225,12 @@ export default function HistoryPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {hasOlder && (
+          <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()}
+            className="mt-4 min-h-11 w-full rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-700 hover:border-gray-400 disabled:opacity-50">
+            {loadingOlder ? "불러오는 중…" : `이전 내역 ${PAGE}건 더 보기`}
+          </button>
         )}
       </div>
 

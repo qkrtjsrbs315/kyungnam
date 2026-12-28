@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import get_db
@@ -25,8 +25,19 @@ def _to_out(m: Movement) -> MovementOut:
 
 
 @router.get("", response_model=list[MovementOut])
-def list_movements(limit: int = 200, product_id: list[int] | None = Query(default=None), db: Session = Depends(get_db)):
+def list_movements(
+    limit: int = 200,
+    product_id: list[int] | None = Query(default=None),
+    before_id: int | None = None,  # 이 내역보다 오래된 것만 (이전 내역 더 보기)
+    db: Session = Depends(get_db),
+):
     query = select(Movement)
+    if before_id is not None:
+        ref = db.get(Movement, before_id)
+        if ref is None:
+            raise HTTPException(404, "기준 내역을 찾을 수 없습니다. 새로고침해주세요.")
+        query = query.where(or_(Movement.created_at < ref.created_at,
+                                and_(Movement.created_at == ref.created_at, Movement.id < ref.id)))
     if product_id:
         query = query.join(Movement.variant).where(Variant.product_id.in_(product_id))
     rows = db.scalars(

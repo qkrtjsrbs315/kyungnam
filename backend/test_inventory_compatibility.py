@@ -165,6 +165,20 @@ class InventoryCompatibility(unittest.TestCase):
         moves = self.client.get(f"/movements?product_id={self.product_id}").json()
         self.assertEqual((len(moves), {m["product_id"] for m in moves}), (6, {self.product_id}))
         self.assertEqual(len(self.client.get("/movements").json()), 7)
+        # 이전 내역 더 보기: 나눠 받아도 빠지거나 겹치는 내역이 없다 (같은 시각 내역 포함).
+        every = [m["id"] for m in self.client.get("/movements").json()]
+        pages, cursor = [], ""
+        while True:
+            page = [m["id"] for m in self.client.get(f"/movements?limit=2{cursor}").json()]
+            pages += page
+            if len(page) < 2:
+                break
+            cursor = f"&before_id={page[-1]}"
+        self.assertEqual(pages, every)
+        older = self.client.get(f"/movements?product_id={self.product_id}&limit=2").json()
+        rest = self.client.get(f"/movements?product_id={self.product_id}&before_id={older[-1]['id']}").json()
+        self.assertEqual([m["id"] for m in older + rest], [m["id"] for m in moves])
+        self.assertEqual(self.client.get("/movements?before_id=999999").status_code, 404)
         # 제품명으로 묶어 볼 때는 여러 제품을 함께 요청한다.
         both = "&".join(f"product_id={p['product_id']}" for p in data["products"])
         self.assertEqual(self.client.get(f"/stats/flow?start=2026-09-01&end=2026-09-30&{both}").json(), data)
